@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0
+
 ### Added
 
 - CTL parsing with `parse_ctl`, transformation to existential normal form
