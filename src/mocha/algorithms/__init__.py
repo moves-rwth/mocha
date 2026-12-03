@@ -97,10 +97,14 @@ from .ltl_model_checking import (
     check_ltl,
     trace_ltl,
 )
+from .ltl_fairness import FairLTLModelCheckingResult, check_ltl_fair, fairness_to_ltl
 
 from .trace import AlgorithmTrace
 
 __all__ = [
+    "FairLTLModelCheckingResult",
+    "check_ltl_fair",
+    "fairness_to_ltl",
     "AlgorithmTrace",
     "CTLRewriteStep",
     "to_existential_normal_form",

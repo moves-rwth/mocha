@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+
+- Immutable fairness assumptions with unconditional, strong, and weak constraints.
+  Their formula operands support later LTL and CTL fairness checking.
+- `fairness_to_ltl` expands fairness assumptions into ordinary LTL, validating
+  that their operands are propositional LTL formulas.
+- `check_ltl_fair` checks LTL properties under fairness by checking the
+  implication from fairness to the property. `FairLTLModelCheckingResult`
+  retains the original inputs, expanded assumption, ordinary checking result,
+  and any fair counterexample lasso.
+
 ## 0.2.0
 
 ### Added

@@ -423,6 +423,12 @@ The [LTL guide](https://github.com/moves-rwth/mocha/blob/main/docs/ltl.md)
 explains formula syntax, normal forms, rewrite traces, checking preconditions,
 and how to interpret and visualise a counterexample's repeating cycle.
 
+`check_ltl_fair(system, property, fairness)` restricts checking to runs satisfying
+a `FairnessAssumption` of unconditional, strong, and weak constraints. It checks
+the implication `fairness -> property` through the existing LTL pipeline and
+returns any fair counterexample. See the [fairness guide](docs/ltl.md#checking-a-property-under-fairness)
+for the reduction, result fields, and a worked example.
+
 ## Visualisation
 
 With the `visualization` extra installed, `to_graphviz` returns a

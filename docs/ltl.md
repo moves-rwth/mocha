@@ -13,6 +13,7 @@ earlier variables. The final visualisation snippet requires the optional
 - [Normal forms](#normal-forms)
 - [Transformation traces](#transformation-traces)
 - [Model checking and counterexamples](#model-checking)
+- [Fairness assumptions](#fairness-assumptions)
 
 ## Formulas
 
@@ -189,3 +190,80 @@ from mocha.visualisation import to_lasso_graphviz
 
 ltl_graph = to_lasso_graphviz(ltl_system, ltl_path, ltl_loop_start)
 ```
+
+## Fairness assumptions
+
+`fairness_to_ltl` expands an assumption using Definition 5.25 (LTL Fairness
+Constraints and Assumptions) in *Principles of Model Checking*. The operand
+names `phi` and `psi` correspond to Φ and Ψ:
+
+| Constraint | LTL formula |
+|---|---|
+| `UnconditionalFairness(psi)` | `GF psi` |
+| `StrongFairness(phi, psi)` | `GF phi -> GF psi` |
+| `WeakFairness(phi, psi)` | `FG phi -> GF psi` |
+
+```python
+from mocha import FairnessAssumption, StrongFairness, fairness_to_ltl, parse_ltl
+
+assumption = FairnessAssumption([
+    StrongFairness(phi=parse_ltl('"enabled"'), psi=parse_ltl('"taken"')),
+])
+fair_formula = fairness_to_ltl(assumption)
+assert fair_formula == parse_ltl('GF "enabled" -> GF "taken"')
+```
+
+Constraints are conjoined in their input order. An empty assumption becomes
+`true`. Operands must be propositional LTL formulas, built from constants,
+propositions, and Boolean operators. A temporal operator inside either operand
+raises `ValueError`; an operand from another logic raises `TypeError`.
+The expansion requires no transition system, so it does not check whether
+proposition names are declared in a particular model.
+
+### Checking a property under fairness
+
+Following the reduction, a system satisfies
+an LTL property under fairness exactly when it satisfies `fairness -> property`
+under ordinary LTL semantics. `check_ltl_fair` builds this implication and
+passes it to the existing `check_ltl` pipeline:
+
+```python
+from mocha import (
+    FairnessAssumption, TransitionSystem, UnconditionalFairness,
+    check_ltl, check_ltl_fair, parse_ltl,
+)
+
+fair_system = TransitionSystem.from_edges(
+    states={"waiting", "granted"}, action="step",
+    edges={("waiting", "waiting"), ("waiting", "granted"), ("granted", "granted")},
+    initial_states={"waiting"}, atomic_propositions={"grant"},
+    labels={"granted": {"grant"}},
+)
+property_formula = parse_ltl('F "grant"')
+assumption = FairnessAssumption([UnconditionalFairness(psi=parse_ltl('"grant"'))])
+assert not check_ltl(fair_system, property_formula).satisfies
+fair_result = check_ltl_fair(fair_system, property_formula, assumption)
+assert fair_result.satisfies
+assert fair_result.property == property_formula
+assert fair_result.fairness_formula == parse_ltl('GF "grant"')
+assert fair_result.checked_formula == parse_ltl('GF "grant" -> F "grant"')
+```
+
+`FairLTLModelCheckingResult` retains the original `property`, `fairness`
+assumption, and expanded `fairness_formula`. Its `checking` field contains the
+ordinary `LTLModelCheckingResult` for `checked_formula`, including the automata,
+products, and emptiness search. `satisfies`, `counterexample`, and `loop_start`
+expose that result's verdict and original-state lasso.
+
+A failed implication satisfies `fairness & !property`, so every returned
+counterexample is fair and violates the original property. The lasso uses the
+same convention as `check_ltl`: its last state repeats the state at `loop_start`.
+The counterexample and loop index are `None` when the property holds.
+
+An empty assumption is kept as the explicit implication `true -> property`,
+which agrees with ordinary checking. With no fair initial runs, the verdict is
+vacuously true. This function does not test whether fairness is realizable.
+All proposition names in both the property and the fairness assumption must be
+declared; propositions used only in fairness are included in label projection.
+The input system is unchanged and must meet `check_ltl`'s requirements for
+non-blocking systems with string proposition names.

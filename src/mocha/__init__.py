@@ -2,6 +2,9 @@
 
 from .algorithms import (
     AlgorithmTrace,
+    FairLTLModelCheckingResult,
+    check_ltl_fair,
+    fairness_to_ltl,
     InvariantResult,
     InvariantStep,
     LTLRewriteStep,
@@ -119,7 +122,25 @@ from .models import (
 )
 
 
+from .logic.fairness import (
+    FairnessAssumption,
+    FairnessConstraint,
+    StrongFairness,
+    UnconditionalFairness,
+    WeakFairness,
+)
+
+
 __all__ = [
+    "FairLTLModelCheckingResult",
+    "check_ltl_fair",
+    "fairness_to_ltl",
+    "FairnessAssumption",
+    "FairnessConstraint",
+    "StrongFairness",
+    "UnconditionalFairness",
+    "WeakFairness",
+
     "Action",
     "AlgorithmTrace",
     "AtomicProposition",
