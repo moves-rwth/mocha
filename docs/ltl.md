@@ -267,3 +267,104 @@ All proposition names in both the property and the fairness assumption must be
 declared; propositions used only in fairness are included in label projection.
 The input system is unchanged and must meet `check_ltl`'s requirements for
 non-blocking systems with string proposition names.
+
+### Tracing the fairness reduction
+
+`trace_ltl_fair` collects `FairLTLModelCheckingStep` events for the complete
+fairness reduction and ordinary LTL check. Using the system, property, and
+assumption from the preceding example:
+
+```python
+from mocha import trace_ltl_fair
+
+fair_trace = trace_ltl_fair(fair_system, property_formula, assumption)
+assert fair_trace.result.satisfies
+assert fair_trace.steps[0].detail == fair_trace.result.fairness_formula
+assert fair_trace.steps[1].detail == fair_trace.result.checked_formula
+for step in fair_trace.steps:
+    if step.stage != "checking":
+        print(step.iteration, step.stage, step.message)
+```
+
+| Stage | Explanation and `detail` |
+|---|---|
+| `fairness` | Expanded assumption as an LTL formula, including `true` for an empty conjunction |
+| `reduction` | Explicit implication from fairness to the original property |
+| `checking` | An unchanged `LTLModelCheckingStep` from checking that implication |
+| `counterexample_fairness` | Per-constraint loop evidence in an `LTLFairnessConstraintExplanation`, when a counterexample exists |
+| `verdict` | Whether the original property holds on every fair initial run; `detail` is `None` |
+
+The outer `iteration` counts from zero across the complete trace. A nested
+checking event retains its own `stage`, `iteration`, and `detail`. For example,
+`step.detail.stage` identifies ordinary negation, translation, product, or
+emptiness events, and the next `detail` contains the corresponding translation
+or persistence snapshots. The ordinary check's verdict concerns the implication;
+the final outer verdict interprets this as satisfaction under fairness.
+
+Pass `on_step=callback` to `check_ltl_fair` to stream the same events
+synchronously. Callback exceptions propagate to the caller. Direct checks
+without a callback do not create wrapper events or request ordinary LTL tracing.
+The trace helper retains the events in an immutable tuple, which can require
+substantial memory for larger examples. Inputs and validation are the same as
+for `check_ltl_fair`.
+
+### Why a counterexample is fair
+
+After the ordinary check returns a counterexample, the trace emits one
+`counterexample_fairness` event per constraint, in input order, before the
+final fair verdict. Each event's `detail` is an immutable
+`LTLFairnessConstraintExplanation`. Its `explanation` is also the event's
+human-readable `message`.
+
+Fairness depends on the repeating loop: occurrences in the finite prefix do
+not affect these conditions. The duplicate closing endpoint is excluded.
+The recorded `phi_positions` and `psi_positions` are zero-based positions in
+the original-state counterexample, so the corresponding states can be read
+directly from `result.counterexample`. `loop_start` and `loop_length` identify
+the complete repeating segment. Positions can distinguish repeated visits to
+the same state.
+
+| Observation | Meaning on a repeating loop |
+|---|---|
+| `phi_infinitely_often` | At least one loop position satisfies `phi` |
+| `phi_eventually_always` | Every loop position satisfies `phi` |
+| `psi_infinitely_often` | At least one loop position satisfies `psi` |
+
+For unconditional fairness, `phi_positions` and both observations about `phi`
+are `None`, since that constraint has only `psi`. For strong and weak fairness,
+an empty `phi_positions` tuple means `phi` never holds on the loop.
+`constraint_index` is zero-based; messages display constraint numbers from one.
+
+`satisfies` applies the original fairness rule to these observations:
+unconditional fairness requires recurring `psi`; strong fairness requires it
+when `phi` recurs; weak fairness requires it when `phi` holds throughout the
+loop. In particular, intermittent `phi` can make weak fairness hold even when
+`psi` never occurs, because `FG phi` is false.
+
+```python
+from mocha import StrongFairness, WeakFairness
+
+alternating_system = TransitionSystem.from_edges(
+    states={0, 1}, edges={(0, 1), (1, 0)}, action="step", initial_states={0},
+    atomic_propositions={"enabled"}, labels={0: {"enabled"}},
+)
+phi, psi = parse_ltl('"enabled"'), parse_ltl('false')
+weak_assumption = FairnessAssumption([WeakFairness(phi=phi, psi=psi)])
+weak_trace = trace_ltl_fair(alternating_system, parse_ltl('false'), weak_assumption)
+evidence = next(step.detail for step in weak_trace.steps
+                if step.stage == "counterexample_fairness")
+assert evidence.phi_infinitely_often
+assert not evidence.phi_eventually_always
+assert not evidence.psi_infinitely_often
+assert evidence.satisfies
+print(evidence.explanation)
+
+# Strong fairness excludes this alternating run: phi recurs but psi never does.
+strong_assumption = FairnessAssumption([StrongFairness(phi=phi, psi=psi)])
+assert check_ltl_fair(alternating_system, parse_ltl('false'), strong_assumption).satisfies
+```
+
+Successful checks have no counterexample to explain, and empty assumptions
+have no per-constraint events. These explanations describe the returned run;
+they do not establish fairness realizability for the whole system. Direct
+checks without a callback do not compute the explanations.

@@ -428,6 +428,10 @@ a `FairnessAssumption` of unconditional, strong, and weak constraints. It checks
 the implication `fairness -> property` through the existing LTL pipeline and
 returns any fair counterexample. See the [fairness guide](docs/ltl.md#checking-a-property-under-fairness)
 for the reduction, result fields, and a worked example.
+`trace_ltl_fair` records the expansion, reduction, and nested LTL checking steps;
+`check_ltl_fair(..., on_step=callback)` streams the same events.
+For a counterexample, the trace also explains why each fairness constraint
+holds on its repeating loop.
 
 ## Visualisation
 

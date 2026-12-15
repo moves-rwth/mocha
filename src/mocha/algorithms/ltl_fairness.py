@@ -1,22 +1,27 @@
 """Expand fairness assumptions and reduce fair LTL checking to ordinary LTL."""
 
 import builtins
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass
-from typing import Generic, TypeVar
+from typing import Generic, Literal, TypeVar
 
 from mocha.logic import ltl
 from mocha.logic.fairness import (
     FairnessAssumption,
+    FairnessConstraint,
     StrongFairness,
     UnconditionalFairness,
 )
 from mocha.models.transition_system import TransitionSystem
 
-from .ltl_model_checking import LTLModelCheckingResult, check_ltl
+from .ltl_model_checking import LTLModelCheckingResult, LTLModelCheckingStep, check_ltl
+from .trace import AlgorithmTrace
 
 State = TypeVar("State", bound=Hashable)
 Action = TypeVar("Action", bound=Hashable)
+_FairModelCheckingStage = Literal[
+    "fairness", "reduction", "checking", "counterexample_fairness", "verdict",
+]
 
 
 def _require_propositional(formula: ltl.LTLFormula) -> None:
@@ -76,6 +81,135 @@ def fairness_to_ltl(fairness: FairnessAssumption[ltl.LTLFormula]) -> ltl.LTLForm
 
 
 @dataclass(frozen=True, slots=True)
+class LTLFairnessConstraintExplanation:
+    """Evidence for one fairness constraint on a counterexample's repeating loop.
+
+    Position indices refer to the original-state ``counterexample`` tuple and
+    exclude its duplicated closing endpoint. The loop occupies ``loop_start``
+    through ``loop_start + loop_length - 1``. ``phi_positions`` is None for an
+    unconditional constraint, and an empty tuple when phi never holds on the
+    loop. Each matching position is visited infinitely often.
+    ``constraint_index`` is zero-based in the input assumption; explanatory
+    messages number constraints from one.
+    """
+
+    constraint_index: int
+    constraint: FairnessConstraint[ltl.LTLFormula]
+    loop_start: int
+    loop_length: int
+    phi_positions: tuple[int, ...] | None
+    psi_positions: tuple[int, ...]
+
+    @property
+    def phi_infinitely_often(self) -> bool | None:
+        return None if self.phi_positions is None else bool(self.phi_positions)
+
+    @property
+    def phi_eventually_always(self) -> bool | None:
+        return None if self.phi_positions is None else len(self.phi_positions) == self.loop_length
+
+    @property
+    def psi_infinitely_often(self) -> bool:
+        return bool(self.psi_positions)
+
+    @property
+    def satisfies(self) -> bool:
+        if isinstance(self.constraint, UnconditionalFairness):
+            return self.psi_infinitely_often
+        if isinstance(self.constraint, StrongFairness):
+            return not self.phi_infinitely_often or self.psi_infinitely_often
+        return not self.phi_eventually_always or self.psi_infinitely_often
+
+    @property
+    def explanation(self) -> str:
+        """Explain the recurrence observations and their Boolean consequence."""
+        psi = (f"psi holds at loop positions {self.psi_positions}, "
+               f"so GF psi is {self.psi_infinitely_often}.")
+        if isinstance(self.constraint, UnconditionalFairness):
+            reason = f"Unconditional fairness requires GF psi. {psi}"
+        elif isinstance(self.constraint, StrongFairness):
+            reason = (f"phi holds at loop positions {self.phi_positions}, "
+                      f"so GF phi is {self.phi_infinitely_often}. {psi} "
+                      "Strong fairness requires GF phi → GF psi.")
+        else:
+            missing = tuple(i for i in range(self.loop_start, self.loop_start + self.loop_length)
+                            if self.phi_positions is not None and i not in self.phi_positions)
+            reason = (f"phi holds at loop positions {self.phi_positions} and fails at {missing}, "
+                      f"so FG phi is {self.phi_eventually_always}. {psi} "
+                      "Weak fairness requires FG phi → GF psi.")
+        if not isinstance(self.constraint, UnconditionalFairness):
+            antecedent = (self.phi_infinitely_often if isinstance(self.constraint, StrongFairness)
+                          else self.phi_eventually_always)
+            reason += (" The antecedent is True, so recurring psi is required." if antecedent else
+                       " The antecedent is False, so recurring psi is not required.")
+        verdict = "satisfied" if self.satisfies else "violated"
+        return f"Constraint {self.constraint_index + 1}: {reason} The constraint is {verdict}."
+
+
+def _holds_at(formula: ltl.LTLFormula, labels: frozenset[str]) -> bool:
+    """Evaluate a previously validated propositional fairness operand."""
+    if isinstance(formula, ltl.BooleanConstant):
+        return formula.value
+    if isinstance(formula, ltl.Proposition):
+        return formula.name in labels
+    if isinstance(formula, ltl.Not):
+        return not _holds_at(formula.operand, labels)
+    if isinstance(formula, (ltl.And, ltl.Or, ltl.Implies, ltl.Equiv)):
+        left, right = _holds_at(formula.left, labels), _holds_at(formula.right, labels)
+        if isinstance(formula, ltl.And):
+            return left and right
+        if isinstance(formula, ltl.Or):
+            return left or right
+        if isinstance(formula, ltl.Implies):
+            return not left or right
+        return left == right
+    raise ValueError("Expected a propositional LTL fairness operand")
+
+
+def _explain_counterexample_fairness(
+    transition_system: TransitionSystem[State, Action, str],
+    fairness: FairnessAssumption[ltl.LTLFormula],
+    counterexample: tuple[State, ...],
+    loop_start: int,
+) -> tuple[LTLFairnessConstraintExplanation, ...]:
+    # GF and FG depend only on the repeating loop: finite prefixes do not
+    # change the fairness constraints of Definition 5.25 in Principles of
+    # Model Checking. Omit the final endpoint, which only closes the loop.
+    loop_labels = tuple(transition_system.labels(s) for s in counterexample[loop_start:-1])
+    explanations: list[LTLFairnessConstraintExplanation] = []
+    for index, constraint in enumerate(fairness.constraints):
+        phi_positions = None if isinstance(constraint, UnconditionalFairness) else tuple(
+            i for i, labels in enumerate(loop_labels, start=loop_start) if _holds_at(constraint.phi, labels)
+        )
+        psi_positions = tuple(i for i, labels in enumerate(loop_labels, start=loop_start)
+                              if _holds_at(constraint.psi, labels))
+        explanations.append(LTLFairnessConstraintExplanation(
+            index, constraint, loop_start, len(loop_labels), phi_positions, psi_positions,
+        ))
+    return tuple(explanations)
+
+
+@dataclass(frozen=True, slots=True)
+class FairLTLModelCheckingStep(Generic[State]):
+    """One event in the fairness reduction and the ordinary LTL check.
+
+    ``iteration`` counts from zero across the complete fair check. ``fairness``
+    records the expanded assumption and ``reduction`` its implication to the
+    property, each as an LTL formula in ``detail``. ``checking`` wraps an
+    unchanged ``LTLModelCheckingStep``: its own stage and iteration identify
+    the ordinary check, and its detail retains translation and DFS snapshots.
+    ``counterexample_fairness`` explains each constraint on a returned lasso
+    with an ``LTLFairnessConstraintExplanation`` in ``detail``.
+    ``verdict`` states whether the original property holds on every fair run.
+    """
+
+    iteration: int
+    stage: _FairModelCheckingStage
+    message: str
+    detail: ltl.LTLFormula | LTLModelCheckingStep[State] | LTLFairnessConstraintExplanation | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class FairLTLModelCheckingResult(Generic[State]):
     """The original property, fairness assumption, and ordinary LTL proof.
 
@@ -113,6 +247,8 @@ def check_ltl_fair(
     transition_system: TransitionSystem[State, Action, str],
     property: ltl.LTLFormula,
     fairness: FairnessAssumption[ltl.LTLFormula],
+    *,
+    on_step: Callable[[FairLTLModelCheckingStep[State]], None] | None = None,
 ) -> FairLTLModelCheckingResult[State]:
     """Check whether every fair initial run satisfies ``property``.
 
@@ -125,13 +261,68 @@ def check_ltl_fair(
     and fairness must be declared, as required by ``check_ltl``. Inputs are
     not modified. No initial states, or no fair initial runs, makes the verdict
     vacuously true. This function does not check fairness realizability.
+
+    ``on_step`` streams the expansion, reduction, nested ordinary LTL events,
+    per-constraint counterexample explanations, and final fair verdict synchronously.
+    ``trace_ltl_fair`` retains these
+    events in an ``AlgorithmTrace``. Wrapper events are created only when a
+    callback is supplied.
     """
+    iteration = 0
+
+    def report(
+        stage: _FairModelCheckingStage,
+        message: str,
+        detail: ltl.LTLFormula | LTLModelCheckingStep[State] | LTLFairnessConstraintExplanation | None = None,
+    ) -> None:
+        nonlocal iteration
+        if on_step is not None:
+            on_step(FairLTLModelCheckingStep(iteration, stage, message, detail))
+        iteration += 1
+
     fairness_formula = fairness_to_ltl(fairness)
+    report("fairness", f"Expand the fairness assumption to {fairness_formula}.", fairness_formula)
     # Keep the implication explicit, including true → property for empty
     # fairness, so the construction follows the mathematical reduction.
     checked_formula = ltl.Implies(fairness_formula, property)
-    checking = check_ltl(transition_system, checked_formula)
+    report("reduction", f"Check fairness → property: {checked_formula}.", checked_formula)
+    checking = check_ltl(
+        transition_system, checked_formula,
+        on_step=(lambda step: report("checking", f"Ordinary LTL ({step.stage}): {step.message}", step))
+        if on_step is not None else None,
+    )
+    if on_step is not None and checking.counterexample is not None and checking.loop_start is not None:
+        for explanation in _explain_counterexample_fairness(
+            transition_system, fairness, checking.counterexample, checking.loop_start,
+        ):
+            report("counterexample_fairness", explanation.explanation, explanation)
+    report("verdict", "The property holds on every fair initial run." if checking.satisfies else
+           "The property fails: the counterexample satisfies fairness and violates the property.")
     return FairLTLModelCheckingResult(property, fairness, fairness_formula, checking)
 
 
-__all__ = ["FairLTLModelCheckingResult", "check_ltl_fair", "fairness_to_ltl"]
+def trace_ltl_fair(
+    transition_system: TransitionSystem[State, Action, str],
+    property: ltl.LTLFormula,
+    fairness: FairnessAssumption[ltl.LTLFormula],
+) -> AlgorithmTrace[FairLTLModelCheckingResult[State], FairLTLModelCheckingStep[State]]:
+    """Retain the fairness reduction and every nested LTL checking event.
+
+    Inputs and validation match ``check_ltl_fair``. ``result`` contains the
+    final verdict and construction results; ``steps`` retains globally numbered
+    events, including the underlying translation and persistence snapshots.
+    Collecting those snapshots can require substantial memory.
+    """
+    steps: list[FairLTLModelCheckingStep[State]] = []
+    result = check_ltl_fair(transition_system, property, fairness, on_step=steps.append)
+    return AlgorithmTrace(result, tuple(steps))
+
+
+__all__ = [
+    "FairLTLModelCheckingResult",
+    "FairLTLModelCheckingStep",
+    "LTLFairnessConstraintExplanation",
+    "check_ltl_fair",
+    "fairness_to_ltl",
+    "trace_ltl_fair",
+]

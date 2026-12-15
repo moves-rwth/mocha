@@ -3,7 +3,10 @@
 from .algorithms import (
     AlgorithmTrace,
     FairLTLModelCheckingResult,
+    FairLTLModelCheckingStep,
+    LTLFairnessConstraintExplanation,
     check_ltl_fair,
+    trace_ltl_fair,
     fairness_to_ltl,
     InvariantResult,
     InvariantStep,
@@ -132,6 +135,9 @@ from .logic.fairness import (
 
 
 __all__ = [
+    "LTLFairnessConstraintExplanation",
+    "FairLTLModelCheckingStep",
+    "trace_ltl_fair",
     "FairLTLModelCheckingResult",
     "check_ltl_fair",
     "fairness_to_ltl",

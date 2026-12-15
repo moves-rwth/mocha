@@ -12,6 +12,13 @@
   implication from fairness to the property. `FairLTLModelCheckingResult`
   retains the original inputs, expanded assumption, ordinary checking result,
   and any fair counterexample lasso.
+- `trace_ltl_fair` and `check_ltl_fair(..., on_step=...)` expose the fairness
+  expansion, implication reduction, nested ordinary LTL checking events,
+  and final verdict as globally numbered `FairLTLModelCheckingStep` events.
+- Failed fair LTL traces explain each fairness constraint on the returned
+  lasso using `LTLFairnessConstraintExplanation`: matching loop positions,
+  recurrence and persistence of `phi`, recurrence of `psi`, and the reason
+  the constraint holds.
 
 ## 0.2.0
 
