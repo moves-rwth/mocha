@@ -3,4 +3,24 @@
 from . import ctl, ltl
 from .formula import Formula, PathFormula, StateFormula
 
-__all__ = ["Formula", "PathFormula", "StateFormula", "ctl", "ltl"]
+from .fairness import (
+    FairnessAssumption,
+    FairnessConstraint,
+    StrongFairness,
+    UnconditionalFairness,
+    WeakFairness,
+)
+
+
+__all__ = [
+    "FairnessAssumption",
+    "FairnessConstraint",
+    "StrongFairness",
+    "UnconditionalFairness",
+    "WeakFairness",
+    "Formula",
+    "PathFormula",
+    "StateFormula",
+    "ctl",
+    "ltl",
+]

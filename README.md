@@ -137,6 +137,18 @@ immutable snapshots. Query successors with `post(state, action=None)`,
 predecessors with `pre(state, action=None)`, and iterate the relation with
 `transitions()`.
 
+`system.states_with_label("ready")` returns the states labelled with `"ready"`,
+including unreachable states. The result is an immutable snapshot; propositions
+that label no states yield the empty set.
+
+`system.add_label_to_states({"idle", "done"}, "ready")` adds a proposition to
+every selected state's labels. An empty selection still declares the proposition;
+unknown states are rejected before any changes are made.
+
+Use `system.copy()` to create an independent copy before modifying a model.
+It preserves every component, including unused declarations. The collections
+are copied; state, action, and proposition values themselves remain shared.
+
 ## Reachability and Invariants
 
 `compute_reachable_states` returns a `frozenset` of all states reachable from
@@ -389,6 +401,14 @@ The [CTL guide](https://github.com/moves-rwth/mocha/blob/main/docs/ctl.md)
 explains formula syntax, existential normal form, rewrite traces, satisfaction
 sets, and detailed model-checking traces.
 
+`model_check_ctl_fair(system, enf_formula, fairness)` evaluates CTL path
+quantifiers over fair paths. Fairness operands use ordinary CTL semantics.
+`trace_ctl_model_checking_fair` exposes those operand sets and the SCC searches.
+See the [fair CTL guide](docs/ctl.md#model-checking-under-fairness) for examples.
+`check_fairness_realisability(system, fairness)` uses fair CTL to check that
+every reachable state has a fair infinite path, and reports any states that do
+not. `trace_fairness_realisability` explains the computation and set comparison.
+
 ## LTL Model Checking
 
 `check_ltl` checks whether every infinite run from an initial state satisfies
@@ -422,6 +442,16 @@ declared in the system.
 The [LTL guide](https://github.com/moves-rwth/mocha/blob/main/docs/ltl.md)
 explains formula syntax, normal forms, rewrite traces, checking preconditions,
 and how to interpret and visualise a counterexample's repeating cycle.
+
+`check_ltl_fair(system, property, fairness)` restricts checking to runs satisfying
+a `FairnessAssumption` of unconditional, strong, and weak constraints. It checks
+the implication `fairness -> property` through the existing LTL pipeline and
+returns any fair counterexample. See the [fairness guide](docs/ltl.md#checking-a-property-under-fairness)
+for the reduction, result fields, and a worked example.
+`trace_ltl_fair` records the expansion, reduction, and nested LTL checking steps;
+`check_ltl_fair(..., on_step=callback)` streams the same events.
+For a counterexample, the trace also explains why each fairness constraint
+holds on its repeating loop.
 
 ## Visualisation
 

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Added
+
+- Immutable fairness assumptions with unconditional, strong, and weak constraints.
+- `fairness_to_ltl` and `check_ltl_fair` support LTL checking under fairness.
+  `trace_ltl_fair` exposes the reduction and explains each fairness constraint
+  on a counterexample's repeating loop.
+- `model_check_ctl_fair` supports fair CTL checking with CTL state-formula
+  fairness operands, following Algorithms 17–19 in *Principles of Model Checking*.
+  `trace_ctl_model_checking_fair` exposes satisfaction sets, fresh propositions,
+  SCCs, constraint checks, pruning, and the accumulated set T.
+- `check_fairness_realisability` checks that every reachable state has a fair
+  infinite path and reports states without one. `trace_fairness_realisability`
+  exposes the fair CTL computation, reachability, and final set comparison.
+- `TransitionSystem.copy()`, `states_with_label(proposition)`, and
+  `add_label_to_states(states, proposition)` provide independent model copies,
+  label queries, and bulk labelling.
+
 ## 0.2.0
 
 ### Added
