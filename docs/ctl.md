@@ -297,7 +297,7 @@ from mocha import FairCTLSCCStep
 trace = trace_ctl_model_checking_fair(fair_system, formula, fairness, detail="reasoning")
 assert trace.result == result
 for step in trace.steps:
-    if step.stage == "continuation" and isinstance(step.detail, FairCTLSCCStep):
+    if step.stage == "fair_paths" and isinstance(step.detail, FairCTLSCCStep):
         print(step.detail.operation, step.detail.states, step.detail.accepted_states)
 ```
 
@@ -306,7 +306,7 @@ for step in trace.steps:
 | Stage | Content |
 |---|---|
 | `operands` | Ordinary normalization and evaluation of fairness operands |
-| `continuation` | SCC search for `Sat_fair(EG true)` and the `a_fair` label |
+| `fair_paths` | SCC search for `Sat_fair(EG true)` and the `a_fair` label |
 | `evaluation` | Fair subformula sets, fresh labels, reduced ordinary Sat calls, and fair EG searches |
 | `verdict` | Verdict over all initial states |
 
@@ -314,7 +314,7 @@ The outer `formula` identifies the original operand or fair subformula;
 evaluation messages show the rewritten formula with atomic operands.
 During ordinary calls, `detail.formula` shows the reduced formula or one of
 its subformulas. Label assignments have no nested `detail`. Evaluating
-`EG true` records reuse of the set computed during `continuation`.
+`EG true` records reuse of the set computed during `fair_paths`.
 
 `FairCTLSCCStep` details expose restriction, SCCs, per-constraint checks,
 pruning, component decisions, and backward reachability. For strong fairness,

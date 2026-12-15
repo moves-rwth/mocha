@@ -363,7 +363,7 @@ def _compute_sat_fair_eg(
         frozenset(accepted_states) & phi_states, lambda state: transition_system.pre(state) & phi_states,
     )
     trace.report("backward", satisfying_states,
-                 "Backward reachability from T gives all states with fair continuations.")
+                 "Backward reachability from T gives all states with fair infinite paths.")
     return satisfying_states
 
 
@@ -372,12 +372,12 @@ class FairCTLModelCheckingStep(Generic[State]):
     """One globally numbered event in Algorithm 17's preparation and evaluation.
 
     ``formula`` supplies context: the original fairness operand in ``operands``
-    events, or the evaluated EG/subformula in ``continuation`` and ``evaluation``.
+    events, or the evaluated EG/subformula in ``fair_paths`` and ``evaluation``.
     Nested details keep their own local iteration numbers.
     """
 
     iteration: int
-    stage: Literal["operands", "continuation", "evaluation", "verdict"]
+    stage: Literal["operands", "fair_paths", "evaluation", "verdict"]
     message: str
     detail: CTLRewriteStep | CTLModelCheckingStep[State] | FairCTLSCCStep[State] | None = None
     formula: ctl.CTLStateFormula | None = None
@@ -555,7 +555,7 @@ def model_check_ctl_fair(
     iteration = 0
 
     def report(
-        stage: Literal["operands", "continuation", "evaluation", "verdict"], message: str,
+        stage: Literal["operands", "fair_paths", "evaluation", "verdict"], message: str,
         event: CTLRewriteStep | CTLModelCheckingStep[State] | FairCTLSCCStep[State] | None = None,
         formula_context: ctl.CTLStateFormula | None = None,
     ) -> None:
@@ -596,7 +596,7 @@ def model_check_ctl_fair(
     eg_true_formula = ctl.Exists(ctl.Always(ctl.BooleanConstant(True)))
     states_with_fair_paths = _compute_sat_fair_eg(
         transition_system, transition_system.states, compiled_constraint_sets,
-        on_step=(lambda step: report("continuation", step.message, step, eg_true_formula))
+        on_step=(lambda step: report("fair_paths", step.message, step, eg_true_formula))
         if on_step is not None else None,
     )
 
@@ -617,7 +617,7 @@ def model_check_ctl_fair(
         return ctl.Proposition(proposition_name)
 
     a_fair = label_satisfaction_set("a_fair", states_with_fair_paths)
-    report("continuation", f"Label Sat_fair(EG true) with fresh proposition {a_fair}.",
+    report("fair_paths", f"Label Sat_fair(EG true) with fresh proposition {a_fair}.",
            formula_context=eg_true_formula)
     satisfaction_sets: dict[ctl.CTLStateFormula, frozenset[State]] = {}
     subformula_steps: list[CTLSubformulaStep[State]] = []
@@ -706,7 +706,7 @@ def model_check_ctl_fair(
                 if subformula == eg_true_formula:
                     # The preparation computed this exact set already.
                     satisfying_states = states_with_fair_paths
-                    report("evaluation", "Reuse Sat_fair(EG true) computed during continuation.",
+                    report("evaluation", "Reuse Sat_fair(EG true) computed during fair_paths.",
                            formula_context=subformula)
                 else:
                     # Bind this search's formula when creating the callback;

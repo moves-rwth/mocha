@@ -390,7 +390,7 @@ class FairCTLTests(unittest.TestCase):
         t, decisions = set(), {}
         for step in trace.steps:
             event = step.detail
-            if step.stage == "continuation" and isinstance(event, FairCTLSCCStep) and event.operation == "component_result" and event.recursion_depth == 0:
+            if step.stage == "fair_paths" and isinstance(event, FairCTLSCCStep) and event.operation == "component_result" and event.recursion_depth == 0:
                 decisions[event.states] = event.accepted
                 if event.accepted:
                     t.update(event.states)
@@ -546,7 +546,7 @@ class FairCTLTests(unittest.TestCase):
         self.assertEqual(tuple(events), trace.steps)
         self.assertEqual(len(result.operand_results), 1)
         self.assertEqual([s.iteration for s in trace.steps], list(range(len(trace.steps))))
-        self.assertEqual({s.stage for s in trace.steps}, {"operands", "continuation", "evaluation", "verdict"})
+        self.assertEqual({s.stage for s in trace.steps}, {"operands", "fair_paths", "evaluation", "verdict"})
         self.assertEqual(trace.steps[-1].stage, "verdict")
         with (
             patch("mocha.algorithms.ctl_fairness.FairCTLSCCStep", side_effect=AssertionError("trace only")),
