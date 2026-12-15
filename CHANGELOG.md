@@ -5,20 +5,19 @@
 ### Added
 
 - Immutable fairness assumptions with unconditional, strong, and weak constraints.
-  Their formula operands support later LTL and CTL fairness checking.
-- `fairness_to_ltl` expands fairness assumptions into ordinary LTL, validating
-  that their operands are propositional LTL formulas.
-- `check_ltl_fair` checks LTL properties under fairness by checking the
-  implication from fairness to the property. `FairLTLModelCheckingResult`
-  retains the original inputs, expanded assumption, ordinary checking result,
-  and any fair counterexample lasso.
-- `trace_ltl_fair` and `check_ltl_fair(..., on_step=...)` expose the fairness
-  expansion, implication reduction, nested ordinary LTL checking events,
-  and final verdict as globally numbered `FairLTLModelCheckingStep` events.
-- Failed fair LTL traces explain each fairness constraint on the returned
-  lasso using `LTLFairnessConstraintExplanation`: matching loop positions,
-  recurrence and persistence of `phi`, recurrence of `psi`, and the reason
-  the constraint holds.
+- `fairness_to_ltl` and `check_ltl_fair` support LTL checking under fairness.
+  `trace_ltl_fair` exposes the reduction and explains each fairness constraint
+  on a counterexample's repeating loop.
+- `model_check_ctl_fair` supports fair CTL checking with CTL state-formula
+  fairness operands, following Algorithms 17–19 in *Principles of Model Checking*.
+  `trace_ctl_model_checking_fair` exposes satisfaction sets, fresh propositions,
+  SCCs, constraint checks, pruning, and the accumulated set T.
+- `check_fairness_realisability` checks that every reachable state has a fair
+  infinite path and reports states without one. `trace_fairness_realisability`
+  exposes the fair CTL computation, reachability, and final set comparison.
+- `TransitionSystem.copy()`, `states_with_label(proposition)`, and
+  `add_label_to_states(states, proposition)` provide independent model copies,
+  label queries, and bulk labelling.
 
 ## 0.2.0
 

@@ -1,7 +1,8 @@
 """Reachability analysis for transition systems."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Generic, Callable
+from typing import Generic
 
 from mocha.algorithms.trace import AlgorithmTrace
 from mocha.models.transition_system import (
@@ -55,7 +56,22 @@ def compute_reachable_states(
     Returns:
         The complete reachable set as a ``frozenset`` of state values.
     """
-    reachable_states = set(transition_system.initial_states)
+    return _reachability_closure(transition_system.initial_states, transition_system.post, on_step=on_step)
+
+
+def _reachability_closure(
+    start_states: frozenset[State],
+    neighbours: Callable[[State], frozenset[State]],
+    *,
+    on_step: Callable[[ReachabilityStep[State]], None] | None = None,
+) -> frozenset[State]:
+    """Expand a state set in rounds using the supplied graph relation.
+
+    Forward reachability uses Post; backward reachability uses Pre. A caller
+    restricting the graph must restrict both start states and returned neighbours.
+    Initial and expansion snapshots follow the public reachability convention.
+    """
+    reachable_states = set(start_states)
     iteration = 0
 
     if on_step is not None:
@@ -67,17 +83,17 @@ def compute_reachable_states(
         )
 
     while True:
-        successors: set[State] = set()
+        neighbour_states: set[State] = set()
 
         for state in reachable_states:
-            successors.update(transition_system.post(state))
+            neighbour_states.update(neighbours(state))
 
-        new_reachable = reachable_states | successors
+        expanded_reachable_states = reachable_states | neighbour_states
 
-        if new_reachable == reachable_states:
+        if expanded_reachable_states == reachable_states:
             break
 
-        reachable_states = new_reachable
+        reachable_states = expanded_reachable_states
         iteration += 1
 
         if on_step is not None:
@@ -101,8 +117,8 @@ def reduce_to_reachable(
     With no initial states, the result has no states or transitions.
     The input system is not modified.
     """
-    reachable = compute_reachable_states(transition_system)
-    return transition_system.induced_subsystem(reachable)
+    reachable_states = compute_reachable_states(transition_system)
+    return transition_system.induced_subsystem(reachable_states)
 
 
 def trace_reachability(

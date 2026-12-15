@@ -1,14 +1,23 @@
-"""CTL model checking, with exercise-level and detailed traces."""
+"""CTL model checking with satisfaction sets and detailed traces."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass
-from typing import Generic, Hashable, Literal, TypeAlias, TypeVar
+from typing import Generic, Literal, TypeAlias, TypeVar
 
 from mocha.logic.ctl import (
-    Always, And, BooleanConstant, CTLStateFormula, Exists, Next, Not,
-    Proposition, Until, is_ctl_formula, propositions,
+    Always,
+    And,
+    BooleanConstant,
+    CTLStateFormula,
+    Exists,
+    Next,
+    Not,
+    Proposition,
+    Until,
+    is_ctl_formula,
+    propositions,
 )
 from mocha.models.transition_system import TransitionSystem
 
@@ -315,9 +324,9 @@ def model_check_ctl(
     states = transition_system.states
     if terminal := transition_system.terminal_states:
         raise ValueError(f"CTL model checking requires no terminal states: {terminal!r}")
-    unknown = propositions(formula) - transition_system.atomic_propositions
-    if unknown:
-        raise ValueError(f"Unknown atomic propositions: {sorted(unknown)!r}")
+    undeclared_propositions = propositions(formula) - transition_system.atomic_propositions
+    if undeclared_propositions:
+        raise ValueError(f"Unknown atomic propositions: {sorted(undeclared_propositions)!r}")
     initial_states = transition_system.initial_states
 
     # Build Sat bottom-up. Structurally equal subformulae share one table entry,
@@ -356,9 +365,7 @@ def model_check_ctl(
         if isinstance(node, BooleanConstant):
             return record_result(node, states, "true", (), "Sat(true) = S")
         if isinstance(node, Proposition):
-            sat_formula = frozenset(
-                state for state in states if node.name in transition_system.labels(state)
-            )
+            sat_formula = transition_system.states_with_label(node.name)
             return record_result(node, sat_formula, "proposition", (),
                           f"Sat({node}) = {{s ∈ S | {node.name!r} ∈ L(s)}}")
         if isinstance(node, Not):
@@ -439,7 +446,12 @@ def trace_ctl_model_checking(
 
 
 __all__ = [
-    "CTLFixedPointStep", "CTLPredecessorStep", "CTLModelCheckingResult",
-    "CTLModelCheckingStep", "CTLSubformulaStep", "CTLSuccessorCheck",
-    "model_check_ctl", "trace_ctl_model_checking",
+    "CTLFixedPointStep",
+    "CTLModelCheckingResult",
+    "CTLModelCheckingStep",
+    "CTLPredecessorStep",
+    "CTLSubformulaStep",
+    "CTLSuccessorCheck",
+    "model_check_ctl",
+    "trace_ctl_model_checking",
 ]

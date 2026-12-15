@@ -59,8 +59,8 @@ class FairnessAssumption(Generic[Predicate_co]):
     constraints: tuple[FairnessConstraint[Predicate_co], ...]
 
     def __init__(self, constraints: Iterable[FairnessConstraint[Predicate_co]] = ()) -> None:
-        values = tuple(constraints)
-        for constraint in values:
+        constraint_tuple = tuple(constraints)
+        for constraint in constraint_tuple:
             if not isinstance(constraint, (UnconditionalFairness, StrongFairness, WeakFairness)):
                 raise TypeError("Expected an unconditional, strong, or weak fairness constraint")
             operands: tuple[Formula, ...] = (constraint.psi,)
@@ -68,7 +68,7 @@ class FairnessAssumption(Generic[Predicate_co]):
                 operands += (constraint.phi,)
             if any(not isinstance(operand, Formula) for operand in operands):
                 raise TypeError("Fairness operands must be formulas")
-        object.__setattr__(self, "constraints", values)
+        object.__setattr__(self, "constraints", constraint_tuple)
 
 
 __all__ = [

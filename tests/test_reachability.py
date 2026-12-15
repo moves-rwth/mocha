@@ -7,9 +7,32 @@ from mocha import (
     reduce_to_reachable,
     trace_reachability,
 )
+from mocha.algorithms.reachability import _reachability_closure
 
 
 class ReachabilityTests(unittest.TestCase):
+    def test_backward_closure_preserves_round_snapshots(self) -> None:
+        system = TransitionSystem.from_edges(
+            states={0, 1, 2, 99}, edges={(0, 1), (1, 2), (2, 2)}, action="step",
+        )
+        steps: list[ReachabilityStep[int]] = []
+        result = _reachability_closure(frozenset({2}), system.pre, on_step=steps.append)
+        self.assertEqual(result, {0, 1, 2})
+        self.assertEqual(steps, [ReachabilityStep(0, frozenset({2})),
+                                 ReachabilityStep(1, frozenset({1, 2})),
+                                 ReachabilityStep(2, frozenset({0, 1, 2}))])
+
+    def test_restricted_closure_cannot_leave_and_reenter_allowed_states(self) -> None:
+        system = TransitionSystem.from_edges(
+            states={0, 1, 2}, edges={(0, 1), (1, 2)}, action="step",
+        )
+        allowed = frozenset({0, 2})
+        self.assertEqual(_reachability_closure(frozenset({2}), lambda state: system.pre(state) & allowed), {2})
+        self.assertEqual(_reachability_closure(frozenset({0}), lambda state: system.post(state) & allowed), {0})
+        steps: list[ReachabilityStep[int]] = []
+        self.assertFalse(_reachability_closure(frozenset(), system.pre, on_step=steps.append))
+        self.assertEqual(steps, [ReachabilityStep(0, frozenset())])
+
     def test_returns_immutable_set_from_all_initial_states(self) -> None:
         system = TransitionSystem.from_components(
             states={"start", "cycle", "terminal", "isolated", "unreachable"},

@@ -243,15 +243,16 @@ def check_ltl(
     nonaccepting: Final = _SearchMarker.NONACCEPTING
     sink: Final = _SearchMarker.SINK_STATE
     sink_action: Final = _SearchMarker.SINK_ACTION
-    search_product = TransitionSystem[
-        _SearchState[State], Hashable, _SearchProposition,
-    ].from_components(
-        states=product.states, actions=product.actions,
-        transitions=product.transitions(), initial_states=product.initial_states,
-        atomic_propositions=(*product.atomic_propositions, nonaccepting),
-        labels={state: (*product.labels(state), nonaccepting)
-                if state[1] not in nba.accepting_states else product.labels(state)
-                for state in product.states},
+    # TransitionSystem is mutable, so its type parameters are invariant. Widen
+    # this independent copy's types to allow the sink and auxiliary proposition.
+    # The cast only informs the type checker; the original product stays separate
+    # and retains its narrower types.
+    search_product = cast(
+        TransitionSystem[_SearchState[State], Hashable, _SearchProposition],
+        product.copy(),
+    )
+    search_product.add_label_to_states(
+        (state for state in product.states if state[1] not in nba.accepting_states), nonaccepting,
     )
     terminal = product.terminal_states
     if terminal:

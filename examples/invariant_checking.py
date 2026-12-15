@@ -33,10 +33,9 @@ def main() -> None:
 
     # check_invariant takes the states where the property holds. Derive them
     # from the labels: at most one worker may occupy its critical section.
-    invariant_states = {
-        state for state in system.states
-        if not {"in_cs_1", "in_cs_2"} <= system.labels(state)
-    }
+    invariant_states = system.states - (
+        system.states_with_label("in_cs_1") & system.states_with_label("in_cs_2")
+    )
     print("Invariant: workers 1 and 2 are never in their critical sections together.")
     print(f"Allowed states: {sorted(invariant_states)}")
 

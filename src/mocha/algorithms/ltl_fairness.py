@@ -24,18 +24,18 @@ _FairModelCheckingStage = Literal[
 ]
 
 
-def _require_propositional(formula: ltl.LTLFormula) -> None:
+def _require_propositional_formula(formula: ltl.LTLFormula) -> None:
     """Require a propositional LTL operand, including inside Boolean operations."""
     if not isinstance(formula, ltl.LTLFormula):
         raise TypeError("LTL fairness operands must be LTL formulas")
     if isinstance(formula, (ltl.BooleanConstant, ltl.Proposition)):
         return
     if isinstance(formula, ltl.Not):
-        _require_propositional(formula.operand)
+        _require_propositional_formula(formula.operand)
         return
     if isinstance(formula, (ltl.And, ltl.Or, ltl.Implies, ltl.Equiv)):
-        _require_propositional(formula.left)
-        _require_propositional(formula.right)
+        _require_propositional_formula(formula.left)
+        _require_propositional_formula(formula.right)
         return
     raise ValueError("LTL fairness operands must be propositional formulas")
 
@@ -57,27 +57,27 @@ def fairness_to_ltl(fairness: FairnessAssumption[ltl.LTLFormula]) -> ltl.LTLForm
     if not isinstance(fairness, FairnessAssumption):
         raise TypeError("Expected a FairnessAssumption")
 
-    expanded: list[ltl.LTLFormula] = []
+    expanded_constraints: list[ltl.LTLFormula] = []
     for constraint in fairness.constraints:
-        _require_propositional(constraint.psi)
-        recurrent_psi = ltl.Always(ltl.Eventually(constraint.psi))
+        _require_propositional_formula(constraint.psi)
+        psi_recurrence_formula = ltl.Always(ltl.Eventually(constraint.psi))
         if isinstance(constraint, UnconditionalFairness):
-            expanded.append(recurrent_psi)
+            expanded_constraints.append(psi_recurrence_formula)
         else:
-            _require_propositional(constraint.phi)
-            condition: ltl.LTLFormula
+            _require_propositional_formula(constraint.phi)
+            antecedent_formula: ltl.LTLFormula
             if isinstance(constraint, StrongFairness):
-                condition = ltl.Always(ltl.Eventually(constraint.phi))
+                antecedent_formula = ltl.Always(ltl.Eventually(constraint.phi))
             else:
-                condition = ltl.Eventually(ltl.Always(constraint.phi))
-            expanded.append(ltl.Implies(condition, recurrent_psi))
+                antecedent_formula = ltl.Eventually(ltl.Always(constraint.phi))
+            expanded_constraints.append(ltl.Implies(antecedent_formula, psi_recurrence_formula))
 
-    if not expanded:
+    if not expanded_constraints:
         return ltl.BooleanConstant(True)
-    result = expanded[0]
-    for formula in expanded[1:]:
-        result = ltl.And(result, formula)
-    return result
+    fairness_formula = expanded_constraints[0]
+    for constraint_formula in expanded_constraints[1:]:
+        fairness_formula = ltl.And(fairness_formula, constraint_formula)
+    return fairness_formula
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,46 +123,49 @@ class LTLFairnessConstraintExplanation:
     @property
     def explanation(self) -> str:
         """Explain the recurrence observations and their Boolean consequence."""
-        psi = (f"psi holds at loop positions {self.psi_positions}, "
-               f"so GF psi is {self.psi_infinitely_often}.")
+        psi_explanation = (f"psi holds at loop positions {self.psi_positions}, "
+                           f"so GF psi is {self.psi_infinitely_often}.")
         if isinstance(self.constraint, UnconditionalFairness):
-            reason = f"Unconditional fairness requires GF psi. {psi}"
+            constraint_explanation = f"Unconditional fairness requires GF psi. {psi_explanation}"
         elif isinstance(self.constraint, StrongFairness):
-            reason = (f"phi holds at loop positions {self.phi_positions}, "
-                      f"so GF phi is {self.phi_infinitely_often}. {psi} "
+            constraint_explanation = (f"phi holds at loop positions {self.phi_positions}, "
+                      f"so GF phi is {self.phi_infinitely_often}. {psi_explanation} "
                       "Strong fairness requires GF phi → GF psi.")
         else:
-            missing = tuple(i for i in range(self.loop_start, self.loop_start + self.loop_length)
-                            if self.phi_positions is not None and i not in self.phi_positions)
-            reason = (f"phi holds at loop positions {self.phi_positions} and fails at {missing}, "
-                      f"so FG phi is {self.phi_eventually_always}. {psi} "
+            phi_false_positions = tuple(path_position for path_position in range(self.loop_start, self.loop_start + self.loop_length)
+                            if self.phi_positions is not None and path_position not in self.phi_positions)
+            constraint_explanation = (f"phi holds at loop positions {self.phi_positions} and fails at {phi_false_positions}, "
+                      f"so FG phi is {self.phi_eventually_always}. {psi_explanation} "
                       "Weak fairness requires FG phi → GF psi.")
         if not isinstance(self.constraint, UnconditionalFairness):
-            antecedent = (self.phi_infinitely_often if isinstance(self.constraint, StrongFairness)
+            antecedent_holds = (self.phi_infinitely_often if isinstance(self.constraint, StrongFairness)
                           else self.phi_eventually_always)
-            reason += (" The antecedent is True, so recurring psi is required." if antecedent else
+            constraint_explanation += (" The antecedent is True, so recurring psi is required." if antecedent_holds else
                        " The antecedent is False, so recurring psi is not required.")
-        verdict = "satisfied" if self.satisfies else "violated"
-        return f"Constraint {self.constraint_index + 1}: {reason} The constraint is {verdict}."
+        constraint_verdict = "satisfied" if self.satisfies else "violated"
+        return f"Constraint {self.constraint_index + 1}: {constraint_explanation} The constraint is {constraint_verdict}."
 
 
-def _holds_at(formula: ltl.LTLFormula, labels: frozenset[str]) -> bool:
+def _evaluate_propositional_formula(formula: ltl.LTLFormula, labels: frozenset[str]) -> bool:
     """Evaluate a previously validated propositional fairness operand."""
     if isinstance(formula, ltl.BooleanConstant):
         return formula.value
     if isinstance(formula, ltl.Proposition):
         return formula.name in labels
     if isinstance(formula, ltl.Not):
-        return not _holds_at(formula.operand, labels)
+        return not _evaluate_propositional_formula(formula.operand, labels)
     if isinstance(formula, (ltl.And, ltl.Or, ltl.Implies, ltl.Equiv)):
-        left, right = _holds_at(formula.left, labels), _holds_at(formula.right, labels)
+        left_holds, right_holds = (
+            _evaluate_propositional_formula(formula.left, labels),
+            _evaluate_propositional_formula(formula.right, labels),
+        )
         if isinstance(formula, ltl.And):
-            return left and right
+            return left_holds and right_holds
         if isinstance(formula, ltl.Or):
-            return left or right
+            return left_holds or right_holds
         if isinstance(formula, ltl.Implies):
-            return not left or right
-        return left == right
+            return not left_holds or right_holds
+        return left_holds == right_holds
     raise ValueError("Expected a propositional LTL fairness operand")
 
 
@@ -175,16 +178,16 @@ def _explain_counterexample_fairness(
     # GF and FG depend only on the repeating loop: finite prefixes do not
     # change the fairness constraints of Definition 5.25 in Principles of
     # Model Checking. Omit the final endpoint, which only closes the loop.
-    loop_labels = tuple(transition_system.labels(s) for s in counterexample[loop_start:-1])
+    loop_labels = tuple(transition_system.labels(state) for state in counterexample[loop_start:-1])
     explanations: list[LTLFairnessConstraintExplanation] = []
-    for index, constraint in enumerate(fairness.constraints):
+    for constraint_index, constraint in enumerate(fairness.constraints):
         phi_positions = None if isinstance(constraint, UnconditionalFairness) else tuple(
-            i for i, labels in enumerate(loop_labels, start=loop_start) if _holds_at(constraint.phi, labels)
+            path_position for path_position, labels in enumerate(loop_labels, start=loop_start) if _evaluate_propositional_formula(constraint.phi, labels)
         )
-        psi_positions = tuple(i for i, labels in enumerate(loop_labels, start=loop_start)
-                              if _holds_at(constraint.psi, labels))
+        psi_positions = tuple(path_position for path_position, labels in enumerate(loop_labels, start=loop_start)
+                              if _evaluate_propositional_formula(constraint.psi, labels))
         explanations.append(LTLFairnessConstraintExplanation(
-            index, constraint, loop_start, len(loop_labels), phi_positions, psi_positions,
+            constraint_index, constraint, loop_start, len(loop_labels), phi_positions, psi_positions,
         ))
     return tuple(explanations)
 
@@ -286,19 +289,19 @@ def check_ltl_fair(
     # fairness, so the construction follows the mathematical reduction.
     checked_formula = ltl.Implies(fairness_formula, property)
     report("reduction", f"Check fairness → property: {checked_formula}.", checked_formula)
-    checking = check_ltl(
+    ltl_checking_result = check_ltl(
         transition_system, checked_formula,
         on_step=(lambda step: report("checking", f"Ordinary LTL ({step.stage}): {step.message}", step))
         if on_step is not None else None,
     )
-    if on_step is not None and checking.counterexample is not None and checking.loop_start is not None:
-        for explanation in _explain_counterexample_fairness(
-            transition_system, fairness, checking.counterexample, checking.loop_start,
+    if on_step is not None and ltl_checking_result.counterexample is not None and ltl_checking_result.loop_start is not None:
+        for constraint_explanation in _explain_counterexample_fairness(
+            transition_system, fairness, ltl_checking_result.counterexample, ltl_checking_result.loop_start,
         ):
-            report("counterexample_fairness", explanation.explanation, explanation)
-    report("verdict", "The property holds on every fair initial run." if checking.satisfies else
+            report("counterexample_fairness", constraint_explanation.explanation, constraint_explanation)
+    report("verdict", "The property holds on every fair initial run." if ltl_checking_result.satisfies else
            "The property fails: the counterexample satisfies fairness and violates the property.")
-    return FairLTLModelCheckingResult(property, fairness, fairness_formula, checking)
+    return FairLTLModelCheckingResult(property, fairness, fairness_formula, ltl_checking_result)
 
 
 def trace_ltl_fair(

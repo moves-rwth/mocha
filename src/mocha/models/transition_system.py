@@ -186,6 +186,14 @@ class TransitionSystem(Generic[State, Action, AtomicProposition]):
 
         return frozenset(self._labels[state])
 
+    def states_with_label(self, proposition: AtomicProposition) -> frozenset[State]:
+        """Return ``{s ∈ S | proposition ∈ L(s)}`` as an immutable snapshot.
+
+        Includes unreachable states. An undeclared proposition or one that
+        labels no states yields the empty set, without changing ``AP``.
+        """
+        return frozenset(state for state in self._states if proposition in self._labels[state])
+
     def add_label(
             self,
             state: State,
@@ -197,6 +205,26 @@ class TransitionSystem(Generic[State, Action, AtomicProposition]):
 
         self._atomic_propositions.add(proposition)
         self._labels[state].add(proposition)
+
+    def add_label_to_states(
+            self,
+            states: Iterable[State],
+            proposition: AtomicProposition,
+    ) -> None:
+        """Add ``proposition`` to each selected state's labels and to ``AP``.
+
+        Other labels and states are unchanged. An empty selection still
+        declares the proposition. Raises ``ValueError`` for unknown states,
+        validating the entire selection before making any changes.
+        """
+        selected_states = set(states)
+        unknown_states = selected_states - self._states
+        if unknown_states:
+            raise ValueError(f"Unknown states: {unknown_states!r}")
+
+        self._atomic_propositions.add(proposition)
+        for state in selected_states:
+            self._labels[state].add(proposition)
 
     def remove_label(
             self,
@@ -375,6 +403,22 @@ class TransitionSystem(Generic[State, Action, AtomicProposition]):
             labels.discard(proposition)
 
         self._atomic_propositions.remove(proposition)
+
+    def copy(self) -> Self:
+        """Return a system with the same components and independent collections.
+
+        Changes to states, transitions, labels, or declarations in either
+        system do not affect the other. State, action, and proposition values
+        themselves are shared, rather than recursively copied.
+        """
+        return self.from_components(
+            states=self._states,
+            actions=self._actions,
+            transitions=self.transitions(),
+            initial_states=self._initial_states,
+            atomic_propositions=self._atomic_propositions,
+            labels=self._labels,
+        )
 
     def induced_subsystem(self, states: Iterable[State]) -> TransitionSystem[State, Action, AtomicProposition]:
         """Return a new system induced by the selected states.

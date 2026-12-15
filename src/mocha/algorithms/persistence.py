@@ -163,6 +163,7 @@ def check_persistence(
             "terminal states"
         )
 
+    phi_states = transition_system.states_with_label(proposition)
     outer_visited: set[State] = set()
     outer_stack: list[State] = []
     inner_visited: set[State] = set()
@@ -205,7 +206,7 @@ def check_persistence(
 
             popped_state = outer_stack.pop()
             report("outer_pop", popped_state)
-            if proposition in transition_system.labels(state):
+            if state in phi_states:
                 continue
 
             cycle = cycle_check(
