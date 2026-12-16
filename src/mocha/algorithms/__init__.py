@@ -5,6 +5,7 @@ from .automata import gnba_to_nba, transition_system_automaton_product
 from .bisimulation import (
     BisimulationRefinement,
     BisimulationStep,
+    bisimulation_quotient,
     compute_bisimulation_partition,
     refine_bisimulation_partition,
     trace_bisimulation,
@@ -151,6 +152,7 @@ __all__ = [
     "AlgorithmTrace",
     "BisimulationRefinement",
     "BisimulationStep",
+    "bisimulation_quotient",
     "compute_bisimulation_partition",
     "refine_bisimulation_partition",
     "trace_bisimulation",

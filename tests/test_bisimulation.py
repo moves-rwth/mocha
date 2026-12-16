@@ -4,6 +4,7 @@ from mocha import (
     BisimulationRefinement,
     BisimulationStep,
     TransitionSystem,
+    bisimulation_quotient,
     compute_bisimulation_partition,
     refine_bisimulation_partition,
     trace_bisimulation,
@@ -155,3 +156,67 @@ class BisimulationRefinementTests(unittest.TestCase):
                     refine_bisimulation_partition(
                         self.system, [{0, 1, 2, 3}, {4, 5}], splitter=splitter,
                     )
+
+
+class BisimulationQuotientTests(unittest.TestCase):
+    def test_quotient_projects_classes_labels_initial_states_and_transitions(self) -> None:
+        system = TransitionSystem.from_components(
+            states={"left", "right", "running", "terminal"},
+            actions={"start_left", "start_right", "finish", "switch", "unused"},
+            transitions={
+                ("left", "start_left", "running"),
+                ("right", "start_right", "running"),
+                ("running", "finish", "left"),
+                ("running", "finish", "right"),
+                ("left", "switch", "right"),
+                ("right", "switch", "left"),
+            },
+            initial_states={"left"},
+            atomic_propositions={"ready", "unused"},
+            labels={"left": {"ready"}, "right": {"ready"}},
+        )
+        original_transitions = set(system.transitions())
+
+        with self.assertLogs("mocha.algorithms.bisimulation", level="INFO") as logs:
+            quotient = bisimulation_quotient(system)
+        self.assertIn("bisimulation ignores action labels", logs.records[0].getMessage())
+
+        idle = frozenset({"left", "right"})
+        running = frozenset({"running"})
+        terminal = frozenset({"terminal"})
+        self.assertEqual(quotient.states, {idle, running, terminal})
+        self.assertEqual(quotient.initial_states, {idle})
+        self.assertEqual(quotient.atomic_propositions, {"ready", "unused"})
+        self.assertEqual(quotient.actions, {""})
+        self.assertEqual(set(quotient.transitions()), {
+            (idle, "", running), (running, "", idle), (idle, "", idle),
+        })
+
+        # Relating each state to its class matches labels and transitions in
+        # both directions, as in the proof of [BK08, Theorem 7.14].
+        class_of = {state: block for block in quotient.states for state in block}
+        for state in system.states:
+            with self.subTest(state=state):
+                block = class_of[state]
+                self.assertEqual(quotient.labels(block), system.labels(state))
+                expected_successors = {class_of[target] for target in system.post(state)}
+                self.assertEqual(quotient.post(block), expected_successors)
+
+        self.assertEqual(set(system.transitions()), original_transitions)
+        quotient.add_label(idle, "quotient_only")
+        self.assertEqual(system.labels("left"), {"ready"})
+
+    def test_quotient_with_no_initial_states_or_transitions(self) -> None:
+        for states in (set(), {0, 1}):
+            with self.subTest(states=states):
+                system = TransitionSystem.from_edges(
+                    states=states, edges=(), action="unused", atomic_propositions={"p"},
+                )
+
+                quotient = bisimulation_quotient(system)
+
+                self.assertEqual(quotient.states, {frozenset(states)} if states else set())
+                self.assertEqual(quotient.initial_states, set())
+                self.assertEqual(set(quotient.transitions()), set())
+                self.assertEqual(quotient.actions, {""})
+                self.assertEqual(quotient.atomic_propositions, {"p"})

@@ -1,15 +1,19 @@
-"""State-labelled bisimulation by partition refinement."""
+"""State-labelled bisimulation by partition refinement and quotienting."""
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+import logging
 from typing import Generic
 
 from mocha.algorithms.trace import AlgorithmTrace
 from mocha.models.transition_system import Action, AtomicProposition, State, TransitionSystem
 
+logger = logging.getLogger(__name__)
+
 __all__ = [
     "BisimulationRefinement",
     "BisimulationStep",
+    "bisimulation_quotient",
     "compute_bisimulation_partition",
     "refine_bisimulation_partition",
     "trace_bisimulation",
@@ -186,3 +190,43 @@ def trace_bisimulation(
     steps: list[BisimulationStep[State]] = []
     result = compute_bisimulation_partition(transition_system, on_step=steps.append)
     return AlgorithmTrace(result=result, steps=tuple(steps))
+
+
+def bisimulation_quotient(
+    transition_system: TransitionSystem[State, Action, AtomicProposition],
+) -> TransitionSystem[frozenset[State], str, AtomicProposition]:
+    """Construct TS/∼ as in [BK08, Definition 7.11].
+
+    The quotient states are the frozenset blocks of the coarsest bisimulation
+    partition. A block is initial if it contains an initial state. Each
+    original transition induces an edge between its endpoint classes.
+    State-labelled bisimulation ignores actions, so the quotient uses an
+    empty string in the transition system's action field. Each class
+    inherits its members' common label, and the original atomic proposition
+    set is retained.
+    """
+    # S/∼ contains all classes. class_of[s] represents [s]∼.
+    classes = compute_bisimulation_partition(transition_system)
+    class_of = {state: block for block in classes for state in block}
+
+    # I' = { [s]∼ | s ∈ I }.
+    initial_classes = {class_of[state] for state in transition_system.initial_states}
+
+    # s → t induces [s]∼ → [t]∼, including when both classes coincide.
+    edges = {
+        (class_of[source], class_of[target])
+        for source, _, target in transition_system.transitions()
+    }
+
+    # L'([s]∼) = L(s). Any member gives the same label by bisimulation.
+    labels = {block: transition_system.labels(next(iter(block))) for block in classes}
+
+    logger.info("State-labelled bisimulation ignores action labels. Quotient edges have blank labels.")
+    return TransitionSystem.from_edges(
+        states=classes,
+        action="",
+        edges=edges,
+        initial_states=initial_classes,
+        atomic_propositions=transition_system.atomic_propositions,
+        labels=labels,
+    )
