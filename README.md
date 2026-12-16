@@ -631,7 +631,9 @@ through `format_state`, `format_action`, and `format_proposition` callbacks.
 ## Development
 
 See the [contributor guide](https://github.com/moves-rwth/mocha/blob/main/CONTRIBUTING.md)
-for environment setup, tests, the typing example, and release-artifact checks.
+for environment setup, tests, and the typing example. The
+[release guide](https://github.com/moves-rwth/mocha/blob/main/docs/releasing.md)
+covers artifact validation and publication.
 After setting up the development environment, run the test suite from the
 repository root:
 
