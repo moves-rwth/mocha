@@ -241,6 +241,17 @@ class TransitionSystemTests(unittest.TestCase):
         self.assertEqual(self.system.pre("running", "unknown"), frozenset())
         self.assertEqual(self.system.pre("idle"), frozenset())
 
+    def test_pre_set_unions_predecessors_with_an_optional_action_filter(self) -> None:
+        self.system.add_transition("idle", "start", "running")
+        self.system.add_transition("idle", "skip", "done")
+        self.system.add_transition("done", "retry", "running")
+
+        self.assertEqual(self.system.pre_set(iter(("running", "done", "running"))), {"idle", "done"})
+        self.assertEqual(self.system.pre_set({"running", "done"}, "retry"), {"done"})
+        self.assertEqual(self.system.pre_set(()), frozenset())
+        with self.assertRaisesRegex(ValueError, "Unknown state.*missing"):
+            self.system.pre_set(("running", "missing"))
+
     def test_post_returns_successors_with_an_optional_action_filter(self) -> None:
         self.system.add_transition("idle", "start", "running")
         self.system.add_transition("idle", "skip", "done")

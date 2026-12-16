@@ -112,6 +112,34 @@ class BisimulationTests(unittest.TestCase):
         self.assertEqual(trace.steps[0].partition_before, expected)
         self.assertEqual(trace.steps[0].partition_after, expected)
 
+    def test_splitter_chooser_changes_the_order_within_a_round(self) -> None:
+        system = TransitionSystem.from_edges(
+            states={0, 1, 2}, edges={(0, 1), (1, 2)}, action="step",
+        )
+
+        smaller_first = trace_bisimulation(
+            system, choose_splitter=lambda partition, candidates: min(candidates, key=len),
+        )
+        larger_first = trace_bisimulation(
+            system, choose_splitter=lambda partition, candidates: max(candidates, key=len),
+        )
+
+        smaller_first_round = smaller_first.steps[1].refinements
+        larger_first_round = larger_first.steps[1].refinements
+        self.assertEqual([step.candidate for step in smaller_first_round], [{2}, {0, 1}])
+        self.assertEqual([step.candidate for step in larger_first_round], [{0, 1}, {2}])
+        self.assertEqual(smaller_first.result, larger_first.result)
+        self.assertEqual(smaller_first.result, compute_bisimulation_partition(system))
+
+    def test_splitter_chooser_cannot_repeat_a_candidate_in_the_same_round(self) -> None:
+        system = TransitionSystem.from_edges(
+            states={0, 1, 2}, edges={(0, 1), (1, 2)}, action="step",
+        )
+        selections = iter(({0, 1, 2}, {2}, {2}))
+
+        with self.assertRaisesRegex(ValueError, "not an available candidate"):
+            trace_bisimulation(system, choose_splitter=lambda partition, candidates: next(selections))
+
     def test_empty_system_has_one_round_without_candidates(self) -> None:
         system = TransitionSystem.from_edges(states=(), edges=(), action="unused")
 

@@ -172,6 +172,24 @@ class TransitionSystem(Generic[State, Action, AtomicProposition]):
 
         return frozenset(result)
 
+    def pre_set(
+            self,
+            states: Iterable[State],
+            action: Action | None = None,
+    ) -> frozenset[State]:
+        """Return states with a transition into the given state set.
+
+        Pre(C) is the union of Pre(t) over the states t in C. If an action
+        is supplied, use only transitions with that action. An empty
+        target set yields the empty set. Raises ``ValueError`` if any target
+        state is unknown.
+        """
+        return frozenset(
+            source
+            for target in states
+            for source in self.pre(target, action)
+        )
+
     def add_atomic_proposition(
             self,
             proposition: AtomicProposition,
