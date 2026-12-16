@@ -4,6 +4,13 @@
 
 ### Added
 
+- State-labelled bisimulation via binary partition refinement and
+  Paige–Tarjan, with teaching traces, standalone refinement operators, and
+  interactive or scripted splitter selection.
+- `bisimulation_quotient` builds a quotient with blank edge labels.
+  `check_bisimilarity` compares two systems and reports unmatched initial states.
+- `TransitionSystem.pre_set` finds predecessors of a set of states, with an
+  optional action filter.
 - Immutable fairness assumptions with unconditional, strong, and weak constraints.
 - `fairness_to_ltl` and `check_ltl_fair` support LTL checking under fairness.
   `trace_ltl_fair` exposes the reduction and explains each fairness constraint

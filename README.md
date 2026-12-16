@@ -135,7 +135,8 @@ can also be built incrementally with `add_state`, `add_action`,
 `add_transition`, and the label methods. The collection properties return
 immutable snapshots. Query successors with `post(state, action=None)`,
 predecessors with `pre(state, action=None)`, and iterate the relation with
-`transitions()`.
+`transitions()`. Use `pre_set(states, action=None)` to find all states
+with a one-step transition into a set of target states.
 
 `system.states_with_label("ready")` returns the states labelled with `"ready"`,
 including unreachable states. The result is an immutable snapshot; propositions
@@ -203,6 +204,13 @@ With MoChA installed, run it from the repository root:
 ```bash
 python -I examples/invariant_checking.py
 ```
+
+## Bisimulation
+
+Compute state-labelled bisimulation classes with binary or Paige–Tarjan
+refinement, build a quotient, or compare two transition systems. The
+[Bisimulation Guide](docs/bisimulation.md) includes worked examples, teaching
+traces, and an interactive splitter chooser.
 
 ## JSON Import and Export
 
