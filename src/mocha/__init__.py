@@ -2,9 +2,11 @@
 
 from .algorithms import (
     AlgorithmTrace,
+    BisimulationComparisonResult,
     BisimulationRefinement,
     BisimulationStep,
     bisimulation_quotient,
+    check_bisimilarity,
     compute_bisimulation_partition,
     refine_bisimulation_partition,
     trace_bisimulation,
@@ -181,9 +183,11 @@ __all__ = [
 
     "Action",
     "AlgorithmTrace",
+    "BisimulationComparisonResult",
     "BisimulationRefinement",
     "BisimulationStep",
     "bisimulation_quotient",
+    "check_bisimilarity",
     "compute_bisimulation_partition",
     "refine_bisimulation_partition",
     "trace_bisimulation",

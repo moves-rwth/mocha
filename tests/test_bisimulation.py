@@ -5,6 +5,7 @@ from mocha import (
     BisimulationStep,
     TransitionSystem,
     bisimulation_quotient,
+    check_bisimilarity,
     compute_bisimulation_partition,
     refine_bisimulation_partition,
     trace_bisimulation,
@@ -220,3 +221,96 @@ class BisimulationQuotientTests(unittest.TestCase):
                 self.assertEqual(set(quotient.transitions()), set())
                 self.assertEqual(quotient.actions, {""})
                 self.assertEqual(quotient.atomic_propositions, {"p"})
+
+
+class BisimilarityTests(unittest.TestCase):
+    def test_several_initial_states_can_share_one_match(self) -> None:
+        one = TransitionSystem.from_edges(
+            states={0, 1, 2}, edges={(0, 2), (1, 2)},
+            action="start", initial_states={0, 1},
+            atomic_propositions={"done"}, labels={2: {"done"}},
+        )
+        two = TransitionSystem.from_edges(
+            states={"idle", "done"}, edges={("idle", "done")},
+            action=42, initial_states={"idle"},
+            atomic_propositions={"done"}, labels={"done": {"done"}},
+        )
+
+        result = check_bisimilarity(one=one, two=two)
+
+        self.assertTrue(result.bisimilar)
+        self.assertEqual(result.unmatched_initial_states_one, frozenset())
+        self.assertEqual(result.unmatched_initial_states_two, frozenset())
+
+    def test_identical_state_names_remain_distinct_in_the_union(self) -> None:
+        one = TransitionSystem.from_edges(
+            states={"start", "end"}, edges={("start", "end")},
+            action="step", initial_states={"start"},
+        )
+        two = TransitionSystem.from_edges(
+            states={"start", "end"}, edges={("end", "start")},
+            action="step", initial_states={"start"},
+        )
+
+        result = check_bisimilarity(one, two)
+
+        self.assertFalse(result.bisimilar)
+        self.assertEqual(result.unmatched_initial_states_one, {"start"})
+        self.assertEqual(result.unmatched_initial_states_two, {"start"})
+
+    def test_requires_initial_matches_in_both_directions(self) -> None:
+        one = TransitionSystem.from_edges(
+            states={0, 1}, edges={(0, 0)}, action="tick", initial_states={0, 1},
+        )
+        two = TransitionSystem.from_edges(
+            states={0, 1}, edges={(0, 0)}, action="wait", initial_states={0},
+        )
+
+        result = check_bisimilarity(one, two)
+        reversed_result = check_bisimilarity(two, one)
+
+        self.assertFalse(result.bisimilar)
+        self.assertEqual(result.unmatched_initial_states_one, {1})
+        self.assertEqual(result.unmatched_initial_states_two, set())
+        self.assertFalse(reversed_result.bisimilar)
+        self.assertEqual(reversed_result.unmatched_initial_states_one, set())
+        self.assertEqual(reversed_result.unmatched_initial_states_two, {1})
+
+    def test_checks_empty_initial_sets(self) -> None:
+        one = TransitionSystem.from_edges(states={0}, edges=(), action="step")
+        two = TransitionSystem.from_edges(states=(), edges=(), action="step")
+
+        self.assertTrue(check_bisimilarity(one, two).bisimilar)
+
+        one.set_initial(0)
+        result = check_bisimilarity(one, two)
+        self.assertFalse(result.bisimilar)
+        self.assertEqual(result.unmatched_initial_states_one, {0})
+        self.assertEqual(result.unmatched_initial_states_two, set())
+
+    def test_unused_proposition_declarations_do_not_affect_bisimilarity(self) -> None:
+        one = TransitionSystem.from_edges(
+            states={0}, edges=(), action="step", initial_states={0},
+            atomic_propositions={"unused"},
+        )
+        two = TransitionSystem.from_edges(
+            states={0}, edges=(), action="step", initial_states={0},
+            atomic_propositions={42},
+        )
+
+        self.assertTrue(check_bisimilarity(one, two).bisimilar)
+
+    def test_a_proposition_labelling_only_one_initial_state_prevents_a_match(self) -> None:
+        one = TransitionSystem.from_edges(
+            states={0}, edges=(), action="step", initial_states={0},
+        )
+        two = TransitionSystem.from_edges(
+            states={0}, edges=(), action="step", initial_states={0},
+            atomic_propositions={"ready"}, labels={0: {"ready"}},
+        )
+
+        result = check_bisimilarity(one, two)
+
+        self.assertFalse(result.bisimilar)
+        self.assertEqual(result.unmatched_initial_states_one, {0})
+        self.assertEqual(result.unmatched_initial_states_two, {0})

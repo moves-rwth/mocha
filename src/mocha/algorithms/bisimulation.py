@@ -3,17 +3,20 @@
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 import logging
-from typing import Generic
+from typing import Generic, Hashable, TypeVar
 
+from mocha.algorithms._disjoint_union import COMPONENT_ONE, COMPONENT_TWO, disjoint_union
 from mocha.algorithms.trace import AlgorithmTrace
 from mocha.models.transition_system import Action, AtomicProposition, State, TransitionSystem
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "BisimulationComparisonResult",
     "BisimulationRefinement",
     "BisimulationStep",
     "bisimulation_quotient",
+    "check_bisimilarity",
     "compute_bisimulation_partition",
     "refine_bisimulation_partition",
     "trace_bisimulation",
@@ -21,6 +24,29 @@ __all__ = [
 
 # Both the partition and its blocks are sets. State values only need to be hashable.
 _Partition = frozenset[frozenset[State]]
+
+# The two systems can use different state, action, and proposition types.
+_StateOne = TypeVar("_StateOne", bound=Hashable)
+_StateTwo = TypeVar("_StateTwo", bound=Hashable)
+_ActionOne = TypeVar("_ActionOne", bound=Hashable)
+_ActionTwo = TypeVar("_ActionTwo", bound=Hashable)
+_AtomicPropositionTwo = TypeVar("_AtomicPropositionTwo", bound=Hashable)
+
+
+@dataclass(frozen=True)
+class BisimulationComparisonResult(Generic[_StateOne, _StateTwo]):
+    """Initial states without a bisimilar initial state on the other side.
+
+    Both sets contain the original state values from their respective inputs.
+    """
+
+    unmatched_initial_states_one: frozenset[_StateOne]
+    unmatched_initial_states_two: frozenset[_StateTwo]
+
+    @property
+    def bisimilar(self) -> bool:
+        """Return whether every initial state on each side has a match."""
+        return not (self.unmatched_initial_states_one or self.unmatched_initial_states_two)
 
 
 @dataclass(frozen=True)
@@ -230,3 +256,36 @@ def bisimulation_quotient(
         atomic_propositions=transition_system.atomic_propositions,
         labels=labels,
     )
+
+
+def check_bisimilarity(
+    one: TransitionSystem[_StateOne, _ActionOne, AtomicProposition],
+    two: TransitionSystem[_StateTwo, _ActionTwo, _AtomicPropositionTwo],
+) -> BisimulationComparisonResult[_StateOne, _StateTwo]:
+    """Compare two systems by partitioning their disjoint union.
+
+    Follow [BK08, Definition 7.1 and Section 7.3.5]. In each class of the
+    disjoint union, check that either both systems have initial states or
+    neither does. Several initial states can share a match in the other
+    system. If both systems have no initial states, the condition holds
+    vacuously.
+
+    Use the union of the declared atomic propositions as the common
+    vocabulary. Each state retains its original label.
+    """
+    composite = disjoint_union(one, two)
+    initial_states_one = frozenset((COMPONENT_ONE, state) for state in one.initial_states)
+    initial_states_two = frozenset((COMPONENT_TWO, state) for state in two.initial_states)
+
+    # For every class C, I₁ ∩ C is empty if and only if I₂ ∩ C is empty.
+    unmatched_one: set[_StateOne] = set()
+    unmatched_two: set[_StateTwo] = set()
+    for block in compute_bisimulation_partition(composite):
+        initials_one_in_class = initial_states_one & block
+        initials_two_in_class = initial_states_two & block
+        if not initials_two_in_class:
+            unmatched_one.update(state for _, state in initials_one_in_class)
+        if not initials_one_in_class:
+            unmatched_two.update(state for _, state in initials_two_in_class)
+
+    return BisimulationComparisonResult(frozenset(unmatched_one), frozenset(unmatched_two))
