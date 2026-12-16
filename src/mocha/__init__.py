@@ -2,6 +2,11 @@
 
 from .algorithms import (
     AlgorithmTrace,
+    BisimulationRefinement,
+    BisimulationStep,
+    compute_bisimulation_partition,
+    refine_bisimulation_partition,
+    trace_bisimulation,
     FairLTLModelCheckingResult,
     FairLTLModelCheckingStep,
     LTLFairnessConstraintExplanation,
@@ -175,6 +180,11 @@ __all__ = [
 
     "Action",
     "AlgorithmTrace",
+    "BisimulationRefinement",
+    "BisimulationStep",
+    "compute_bisimulation_partition",
+    "refine_bisimulation_partition",
+    "trace_bisimulation",
     "AtomicProposition",
     "Automaton",
     "AutomatonState",

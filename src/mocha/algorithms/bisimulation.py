@@ -1,0 +1,188 @@
+"""State-labelled bisimulation by partition refinement."""
+
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from typing import Generic
+
+from mocha.algorithms.trace import AlgorithmTrace
+from mocha.models.transition_system import Action, AtomicProposition, State, TransitionSystem
+
+__all__ = [
+    "BisimulationRefinement",
+    "BisimulationStep",
+    "compute_bisimulation_partition",
+    "refine_bisimulation_partition",
+    "trace_bisimulation",
+]
+
+# Both the partition and its blocks are sets. State values only need to be hashable.
+_Partition = frozenset[frozenset[State]]
+
+
+@dataclass(frozen=True)
+class BisimulationRefinement(Generic[State]):
+    """One application of Refine(Π, C).
+
+    `candidate` is C, and `predecessors` is Pre(C). Each block B in
+    `split_blocks` is replaced by B ∩ Pre(C) and B ∖ Pre(C).
+    `partition` is Π after applying this refinement, including when no
+    block splits.
+    """
+
+    candidate: frozenset[State]
+    predecessors: frozenset[State]
+    split_blocks: _Partition[State]
+    partition: _Partition[State]
+
+
+@dataclass(frozen=True)
+class BisimulationStep(Generic[State]):
+    """One round of Algorithm 31, starting at iteration 1.
+
+    `partition_before` is Π_old. The first round starts from Π_AP, the
+    partition by state labels. `refinements` lists the attempts in execution
+    order, one for each block of Π_old. `partition_after` is the resulting Π.
+    The final round records Π = Π_old, including for the empty system.
+    """
+
+    iteration: int
+    partition_before: _Partition[State]
+    refinements: tuple[BisimulationRefinement[State], ...]
+    partition_after: _Partition[State]
+
+
+def compute_bisimulation_partition(
+    transition_system: TransitionSystem[State, Action, AtomicProposition],
+    *,
+    on_step: Callable[[BisimulationStep[State]], None] | None = None,
+) -> _Partition[State]:
+    """Compute the bisimulation classes of a finite transition system.
+
+    Follow [BK08, Algorithm 31]. States in a class agree on their atomic
+    propositions and can match each other's transitions into every class.
+    Predecessor queries use all actions. The classes cover every state,
+    irrespective of reachability or initial-state membership.
+
+    The result is a frozenset of nonempty frozenset blocks. If supplied,
+    `on_step` receives every round, including the final stable round.
+    Candidate order within a round is unspecified. The input system must
+    stay fixed during refinement, including during callbacks.
+
+    [BK08] Christel Baier, Joost-Pieter Katoen. Principles of Model Checking.
+    MIT Press, 2008.
+    """
+    # Algorithm 31 starts with Π := Π_AP. The key label is L(s), the set of
+    # atomic propositions that hold in state s.
+    blocks_by_label: dict[frozenset[AtomicProposition], set[State]] = {}
+    for state in transition_system.states:
+        label = transition_system.labels(state)
+        if label not in blocks_by_label:
+            blocks_by_label[label] = set()
+        blocks_by_label[label].add(state)
+
+    # partition represents Π. Freeze Π_AP so it can serve as the first snapshot.
+    partition = frozenset(frozenset(block) for block in blocks_by_label.values())
+
+    iteration = 0
+    while True:
+        iteration += 1
+        partition_before = partition
+        refinements: list[BisimulationRefinement[State]] = []
+        # partition_before represents Π_old. Algorithm 31 visits each
+        # candidate C ∈ Π_old and applies Π := Refine(Π, C) to the current Π.
+        for candidate in partition_before:
+            refinement = _refine(transition_system, partition, candidate)
+            partition = refinement.partition
+            if on_step is not None:
+                refinements.append(refinement)
+
+        if on_step is not None:
+            on_step(BisimulationStep(
+                iteration=iteration,
+                partition_before=partition_before,
+                refinements=tuple(refinements),
+                partition_after=partition,
+            ))
+
+        # Algorithm 31 stops when Π = Π_old. Every block is then stable with
+        # respect to every candidate, and Π is the quotient space S/∼.
+        if partition == partition_before:
+            return partition
+
+
+def refine_bisimulation_partition(
+    transition_system: TransitionSystem[State, Action, AtomicProposition],
+    partition: Iterable[Iterable[State]],
+    splitter: Iterable[State],
+) -> _Partition[State]:
+    """Apply one refinement Refine(Π, C) from [BK08], Definition 7.35.
+
+    The partition Π must cover all states with nonempty, disjoint blocks.
+    The splitter C must be a superblock of Π, a union of whole blocks.
+    For each block B, keep the nonempty parts B ∩ Pre(C) and B ∖ Pre(C).
+    If all blocks are stable with respect to C, the resulting partition
+    has the same blocks as Π.
+
+    Return an immutable partition. Raise ValueError if Π or C fails the
+    conditions above.
+    """
+    blocks = frozenset(frozenset(block) for block in partition)
+    candidate = frozenset(splitter)
+    states = transition_system.states
+    covered_states: set[State] = set()
+    for block in blocks:
+        if not block or covered_states & block:
+            raise ValueError("Partition blocks must be nonempty and disjoint")
+        covered_states.update(block)
+    if covered_states != states:
+        raise ValueError("Partition must cover exactly the transition system states")
+    if not candidate <= states or any(block & candidate and block - candidate for block in blocks):
+        raise ValueError("Splitter must be a union of partition blocks")
+
+    return _refine(transition_system, blocks, candidate).partition
+
+
+def _refine(
+    transition_system: TransitionSystem[State, Action, AtomicProposition],
+    partition: _Partition[State],
+    candidate: frozenset[State],
+) -> BisimulationRefinement[State]:
+    """Apply Refine(Π, C) from [BK08, Definition 7.35], and record its splits.
+
+    The candidate C is a union of blocks of the current partition Π. In
+    Algorithm 31 it comes from Π_old, so it may already have been split.
+    """
+    # Pre(C) is the union of Pre(t) over the states t in C.
+    predecessors = frozenset(
+        source
+        for target in candidate
+        for source in transition_system.pre(target)
+    )
+    refined_blocks: set[frozenset[State]] = set()
+    split_blocks: set[frozenset[State]] = set()
+    for block in partition:
+        # Refine tries B ∩ Pre(C) and B ∖ Pre(C) for each block B.
+        # C is a splitter for B exactly when both parts are nonempty.
+        reaches_candidate = block & predecessors
+        misses_candidate = block - predecessors
+        if reaches_candidate and misses_candidate:
+            refined_blocks.update((reaches_candidate, misses_candidate))
+            split_blocks.add(block)
+        else:
+            refined_blocks.add(block)
+
+    return BisimulationRefinement(
+        candidate=candidate,
+        predecessors=predecessors,
+        split_blocks=frozenset(split_blocks),
+        partition=frozenset(refined_blocks),
+    )
+
+
+def trace_bisimulation(
+    transition_system: TransitionSystem[State, Action, AtomicProposition],
+) -> AlgorithmTrace[_Partition[State], BisimulationStep[State]]:
+    """Compute the partition and retain every round of Algorithm 31."""
+    steps: list[BisimulationStep[State]] = []
+    result = compute_bisimulation_partition(transition_system, on_step=steps.append)
+    return AlgorithmTrace(result=result, steps=tuple(steps))

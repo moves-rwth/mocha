@@ -2,6 +2,13 @@
 
 from mocha.visualisation.overlay import TransitionSystemOverlay
 from .automata import gnba_to_nba, transition_system_automaton_product
+from .bisimulation import (
+    BisimulationRefinement,
+    BisimulationStep,
+    compute_bisimulation_partition,
+    refine_bisimulation_partition,
+    trace_bisimulation,
+)
 from .invariance import (
     InvariantResult,
     InvariantStep,
@@ -142,6 +149,11 @@ __all__ = [
     "check_ltl_fair",
     "fairness_to_ltl",
     "AlgorithmTrace",
+    "BisimulationRefinement",
+    "BisimulationStep",
+    "compute_bisimulation_partition",
+    "refine_bisimulation_partition",
+    "trace_bisimulation",
     "CTLRewriteStep",
     "to_existential_normal_form",
     "trace_existential_normal_form",
