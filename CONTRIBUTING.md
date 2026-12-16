@@ -82,91 +82,12 @@ report no issues.
 
 This checks the consumer example, rather than type-checking the entire
 library. To verify the type information in a distribution, repeat it against
-the installed wheel as described below.
+the installed wheel as described in the [release guide](docs/releasing.md#validate-the-release-artifacts).
 
-## Validate the release artifacts
+## Prepare a release
 
-These Linux/macOS shell commands use a new temporary directory so older
-builds and development installations cannot supply the package being tested.
-Run them from the repository root, with the development environment active.
-Keep the same terminal open throughout this section.
-
-```bash
-artifact_check_dir=$(mktemp -d)
-python -m build --outdir "$artifact_check_dir/dist"
-python -m twine check --strict "$artifact_check_dir"/dist/*
-python -m venv "$artifact_check_dir/venv"
-```
-
-The default build creates a source archive and then builds the wheel from
-that archive. First install the base wheel and check that the core API works
-without the optional Graphviz package:
-
-```bash
-"$artifact_check_dir/venv/bin/python" -m pip install "$artifact_check_dir"/dist/*.whl
-"$artifact_check_dir/venv/bin/python" -I .github/scripts/smoke_base_install.py
-```
-
-Next check the typing example against the wheel:
-
-```bash
-"$artifact_check_dir/venv/bin/python" -m pip install mypy
-"$artifact_check_dir/venv/bin/python" -I examples/typed_usage.py
-"$artifact_check_dir/venv/bin/python" -I -m mypy --strict examples/typed_usage.py
-```
-
-Finally, install the visualisation extra and run the full test suite:
-
-```bash
-for wheel in "$artifact_check_dir"/dist/*.whl; do
-    "$artifact_check_dir/venv/bin/python" -m pip install "${wheel}[visualization]"
-done
-"$artifact_check_dir/venv/bin/python" -I -m unittest discover -s tests -v
-```
-
-`-I` ignores `PYTHONPATH` and excludes the script directory from Python's
-import path. The fresh environment therefore exercises the installed wheel.
-The Graphviz executables must still be available to run the rendering tests.
-
-## Publish a release
-
-The `Publish Python package` workflow publishes the wheel and source archive
-to PyPI when a GitHub release is published. It first runs the full CI workflow,
-checks that the release tag matches the version in `pyproject.toml`, builds
-the distributions, and validates their metadata. Publishing uses
-[PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/using-a-publisher/)
-with the GitHub environment `pypi`.
-
-Before the first release:
-
-1. Create a GitHub environment named `pypi` in `moves-rwth/mocha`.
-2. On PyPI, configure a GitHub Trusted Publisher for `mocha-model-checking`
-   with owner `moves-rwth`, repository `mocha`, workflow filename
-   `pypi-publish.yml`, and environment `pypi`. If the project does not exist
-   yet, use a
-   [pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
-   This setup uses no PyPI API token.
-
-For each release:
-
-1. Update the version in `pyproject.toml` and the entry in `CHANGELOG.md`.
-2. Complete the release-artifact checks above and merge the release changes
-   into `main`. Confirm that CI passes for the intended release commit.
-3. Create a GitHub release for that commit, using a tag such as `v0.1.0`
-   (a bare `0.1.0` is also accepted). Use the changelog entry as the release
-   notes, then publish the release to start the publication workflows.
-4. Check that both `Publish Python package` and `Publish container` succeed.
-   Confirm that the new version can be installed from PyPI and that the
-   release tag is available at `ghcr.io/moves-rwth/mocha`.
-
-Container releases use the GitHub release tag verbatim. A release marked as a
-prerelease does not update the container's `latest` tag; it still triggers
-Python package publication using the version declared in `pyproject.toml`.
-
-For a trial release before `0.1.0`, use version `0.1.0rc1` in
-`pyproject.toml`, tag the GitHub release `v0.1.0rc1`, and select **Set as a
-pre-release**. After publication, install that candidate with
-`python -m pip install 'mocha-model-checking==0.1.0rc1'`.
+See the [release guide](docs/releasing.md) for version updates, artifact
+validation, and publication.
 
 ## Submit a pull request
 
