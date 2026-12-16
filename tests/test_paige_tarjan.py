@@ -79,14 +79,19 @@ class PaigeTarjanTests(unittest.TestCase):
 
     def test_ternary_refinement_equals_nested_binary_refinement(self) -> None:
         system = TransitionSystem.from_edges(
-            states={"only_c", "only_rest", "both", "deadlock_1", "deadlock_2", "c", "rest"},
+            states={"only_c", "only_rest", "both", "neither", "deadlock_1", "deadlock_2", "c", "rest"},
             edges={("only_c", "c"), ("only_rest", "rest"), ("both", "c"), ("both", "rest")},
             action="step",
         )
-        partition = [{"only_c", "only_rest", "both"}, {"deadlock_1", "deadlock_2"}, {"c"}, {"rest"}]
+        unaffected = [{"deadlock_1", "deadlock_2"}, {"c"}, {"rest"}]
+        partition = [{"only_c", "only_rest", "both", "neither"}, *unaffected]
+        expected = frozenset(frozenset(block) for block in [
+            {"only_c"}, {"only_rest"}, {"both"}, {"neither"}, *unaffected,
+        ])
         superblock = {"c", "rest"}
 
         # Refine(Π, C, C′ ∖ C) = Refine(Refine(Π, C), C′ ∖ C).
+        # The first block contains all four cases, including B₄.
         for candidate in ({"c"}, {"rest"}):
             with self.subTest(candidate=candidate):
                 ternary = refine_ternary_bisimulation_partition(system, partition, candidate, superblock)
@@ -94,6 +99,7 @@ class PaigeTarjanTests(unittest.TestCase):
                 nested_binary = refine_bisimulation_partition(system, first_binary, superblock - candidate)
 
                 self.assertEqual(ternary, nested_binary)
+                self.assertEqual(ternary, expected)
 
     def test_standalone_ternary_refinement_validates_the_preconditions(self) -> None:
         system = TransitionSystem.from_edges(
@@ -111,8 +117,6 @@ class PaigeTarjanTests(unittest.TestCase):
                     refine_ternary_bisimulation_partition(system, partition, candidate, superblock)
         with self.assertRaisesRegex(ValueError, "cover exactly"):
             refine_ternary_bisimulation_partition(system, [{0}, {2}, {3}], {2}, {2, 3})
-        with self.assertRaisesRegex(ValueError, "stable with respect"):
-            refine_ternary_bisimulation_partition(system, partition, {2}, {0, 1, 2})
 
     def test_initial_refinement_separates_deadlocks_before_ternary_steps(self) -> None:
         system = TransitionSystem.from_edges(states={0, 1, 2}, edges={(0, 1), (1, 2)}, action="step")

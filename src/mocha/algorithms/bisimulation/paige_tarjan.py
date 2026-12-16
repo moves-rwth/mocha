@@ -33,17 +33,19 @@ _PaigeTarjanSplitterChooser = Callable[
 
 @dataclass(frozen=True)
 class PaigeTarjanSplit(Generic[State]):
-    """A block B that splits into two or three nonempty parts.
+    """A block B that splits into two to four nonempty parts.
 
-    The three parts are B₁ (reaches both), B₂ (reaches only C), and
-    B₃ (reaches only C′ ∖ C), as in [BK08, Figure 7.14]. An empty part
-    is recorded as an empty frozenset and contributes no new block.
+    The parts are B₁ (reaches both), B₂ (reaches only C), B₃ (reaches
+    only C′ ∖ C), and B₄ (reaches neither). In Algorithm 32, stability
+    with respect to C′ ensures that a block that splits has an empty B₄.
+    Empty parts contribute no new blocks.
     """
 
     block: frozenset[State]
     reaches_both: frozenset[State]
     reaches_only_candidate: frozenset[State]
     reaches_only_remainder: frozenset[State]
+    reaches_neither: frozenset[State] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -51,7 +53,7 @@ class PaigeTarjanRefinement(Generic[State]):
     """One application of Refine(Π, C, C′ ∖ C) from [BK08, Section 7.3.4].
 
     The superblock is C′, the candidate is C, and the remainder is C′ ∖ C.
-    The two predecessor sets determine the three parts of each split.
+    The two predecessor sets determine the parts of each split.
     The returned partition is Π after all the splits.
     """
 
@@ -164,9 +166,9 @@ def refine_ternary_bisimulation_partition(
     The partition Π must cover all states with nonempty, disjoint blocks.
     The candidate C must be a nonempty proper subset of the superblock C′.
     Both C and C′ must be unions of whole blocks of Π. The remainder is
-    computed as C′ ∖ C. For each block B, either every state in B can reach
-    C′ in one step or none can. This stability condition is what allows
-    a block to split into at most three parts.
+    computed as C′ ∖ C. Split each block according to whether its states
+    reach both parts, only C, only C′ ∖ C, or neither, in one step.
+    This is equivalent to Refine(Refine(Π, C), C′ ∖ C).
 
     Return an immutable partition. Raise ValueError if any of these
     conditions fail.
@@ -189,7 +191,7 @@ def _refine_ternary(
     candidate: frozenset[State],
     superblock: frozenset[State],
 ) -> PaigeTarjanRefinement[State]:
-    """Apply Refine(Π, C, C′ ∖ C) while Π is stable with respect to C′."""
+    """Apply the four-case form of Refine(Π, C, C′ ∖ C)."""
     remainder = superblock - candidate
     candidate_predecessors = transition_system.pre_set(candidate)
     remainder_predecessors = transition_system.pre_set(remainder)
@@ -198,23 +200,19 @@ def _refine_ternary(
     for block in partition:
         reaches_candidate = block & candidate_predecessors
         reaches_remainder = block & remainder_predecessors
-        if not (reaches_candidate or reaches_remainder):
-            # By stability with respect to C′, either nobody in B can reach
-            # C′ or everybody in B can. In the first case B stays intact.
-            refined_blocks.add(block)
-            continue
-        if (reaches_candidate | reaches_remainder) != block:
-            raise ValueError("Partition must be stable with respect to the superblock")
-
-        # In the second case, the parts B₁, B₂ and B₃ cover B.
         reaches_both = reaches_candidate & reaches_remainder
         reaches_only_candidate = reaches_candidate - reaches_remainder
         reaches_only_remainder = reaches_remainder - reaches_candidate
-        parts = {reaches_both, reaches_only_candidate, reaches_only_remainder} - {frozenset()}
+        # B₄ = B ∖ Pre(C′). A standalone call may have a block containing
+        # both states in Pre(C′) and states outside it.
+        reaches_neither = block - (reaches_candidate | reaches_remainder)
+        parts = {
+            reaches_both, reaches_only_candidate, reaches_only_remainder, reaches_neither,
+        } - {frozenset()}
         refined_blocks.update(parts)
         if len(parts) > 1:
             splits.append(PaigeTarjanSplit(
-                block, reaches_both, reaches_only_candidate, reaches_only_remainder,
+                block, reaches_both, reaches_only_candidate, reaches_only_remainder, reaches_neither,
             ))
 
     return PaigeTarjanRefinement(
