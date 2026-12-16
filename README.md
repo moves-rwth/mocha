@@ -209,8 +209,8 @@ python -I examples/invariant_checking.py
 
 Compute state-labelled bisimulation classes with binary or Paige–Tarjan
 refinement, build a quotient, or compare two transition systems. The
-[Bisimulation Guide](docs/bisimulation.md) includes worked examples, teaching
-traces, and an interactive splitter chooser.
+[Bisimulation Guide](https://github.com/moves-rwth/mocha/blob/main/docs/bisimulation.md)
+includes worked examples, teaching traces, and an interactive splitter chooser.
 
 ## JSON Import and Export
 

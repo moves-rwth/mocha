@@ -184,10 +184,25 @@ class TransitionSystem(Generic[State, Action, AtomicProposition]):
         target set yields the empty set. Raises ``ValueError`` if any target
         state is unknown.
         """
+        targets = frozenset(states)
+        unknown = targets - self._states
+        if unknown:
+            raise ValueError(f"Unknown states: {unknown!r}")
+        if not targets:
+            return frozenset()
+
+        # A source is in Pre(C) exactly when its successors intersect C.
+        # Check each source once because pre(t) scans all sources for each t.
+        if action is not None:
+            return frozenset(
+                source
+                for source, outgoing in self._transitions.items()
+                if not targets.isdisjoint(outgoing.get(action, ()))
+            )
         return frozenset(
             source
-            for target in states
-            for source in self.pre(target, action)
+            for source, outgoing in self._transitions.items()
+            if any(not targets.isdisjoint(successors) for successors in outgoing.values())
         )
 
     def add_atomic_proposition(

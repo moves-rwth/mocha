@@ -248,6 +248,8 @@ class TransitionSystemTests(unittest.TestCase):
 
         self.assertEqual(self.system.pre_set(iter(("running", "done", "running"))), {"idle", "done"})
         self.assertEqual(self.system.pre_set({"running", "done"}, "retry"), {"done"})
+        self.assertEqual(self.system.pre_set({"running", "done"}, "unknown"), frozenset())
+        self.assertEqual(self.system.pre_set({"idle"}), frozenset())
         self.assertEqual(self.system.pre_set(()), frozenset())
         with self.assertRaisesRegex(ValueError, "Unknown state.*missing"):
             self.system.pre_set(("running", "missing"))
